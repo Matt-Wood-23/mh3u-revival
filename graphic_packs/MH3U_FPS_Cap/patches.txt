@@ -42,6 +42,53 @@ moduleMatches = 0x9D2F15E5
 0x0287F99C = .uint $golfA
 0x0287F9A4 = .uint $golfB
 
+; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
+; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
+; position (S+0xE0 / +0xE8) without the frame step: 674 units of push-back at 30, 975 at 60, 1570 at 120 (measured
+; 2026-11-27 on Cha-Cha, same code). Fix: f11 = *[S+0x98] (delta x 0.5, the step the golf counter reads) and the two
+; fadds become fmadds (pos += vec x f11); the y add (always + 0.0) is dropped to make room. Identical to stock at 30.
+0x02877878 = .uint $wfA
+0x0287787C = .uint $wfB
+0x02877880 = .uint $wfC
+0x02877884 = .uint $wfD
+0x02877888 = .uint $wfE
+0x0287788C = .uint $wfF
+0x02877898 = .uint $wfG
+
+; Sword and shield underwater dive (group 4 act 0x21: after the lunge, X with the stick down; handler 0x028D4238, phase
+; S+7 = 1). Every frame in motion frames 18-76 the game builds (0, -10 x cos(..), 0), rotates it by the hunter's angles
+; (0x0205DB18) and adds it to the position without the frame step: the dive sank 189 units at 30, 384 at 60, 743 at
+; 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: scale the y before the rotation (rotation is linear) by
+; f30 = *[S+0x98]. Room: three redundant `lis rX,0x1008` (r12 already holds it) load the step; r31 (dead after the
+; phase check, restored by the epilogue) holds 0x1008 across the cos call, freeing the `lis r8` for one more fmuls.
+0x028D43DC = .uint $snsA
+0x028D43E4 = .uint $snsB
+0x028D4410 = .uint $snsC
+0x028D4420 = .uint $snsD
+0x028D4428 = .uint $snsE
+0x028D442C = .uint $snsF
+0x028D4434 = .uint $snsG
+0x028D4444 = .uint $snsH
+0x028D4448 = .uint $snsI
+0x028D444C = .uint $snsJ
+0x028D4450 = .uint $snsK
+
+; Heavy bowgun underwater recoil (shot handler 0x02857728: underwater r6 = 1, heaviest kind r4 = 2 / 5 = actions 0x2F,
+; 0x32, 0x50; ammo recoil minus gun recoil above 10, e.g. Jhen Cannon + Crag S Lv2). Every frame in motion frames 8-110
+; the game rotates (0, 0, -10 x cos(..)) by the aim and adds it to the position without the frame step: 330 units of
+; push-back at 30, 648 at 60, 1110 at 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: three redundant
+; `lis rX,0x1008` (r8 already holds it) load f31 = *[S+0x98] (f31 = the window start, dead after 0x02857E7C), and the
+; three fadds become fmadds (pos += vec x f31).
+0x02857E84 = .uint $gunA
+0x02857E8C = .uint $gunB
+0x02857E90 = .uint $gunC
+0x02857E98 = .uint $gunD
+0x02857E9C = .uint $gunE
+0x02857EA4 = .uint $gunF
+0x02857EE4 = .uint $gunG
+0x02857EF4 = .uint $gunH
+0x02857F04 = .uint $gunI
+
 ; Alatreon running turn (em024, fn 0x0249A790): while running it adds a fixed yaw step to S+0x94 every update
 ; (state 1 inside motion window 0x025B9038 / state 2 always): addi +-0x100 / +-0x180 at the 8 sites below ->
 ; 2x the turn per second at 60 (a slight turn becomes ~a semicircle). Per preset: 60 = half, 45 = 2/3.
@@ -99,6 +146,53 @@ moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 0x0287F914 = .uint $golfA
 0x0287F91C = .uint $golfB
 
+; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
+; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
+; position (S+0xE0 / +0xE8) without the frame step: 674 units of push-back at 30, 975 at 60, 1570 at 120 (measured
+; 2026-11-27 on Cha-Cha, same code). Fix: f11 = *[S+0x98] (delta x 0.5, the step the golf counter reads) and the two
+; fadds become fmadds (pos += vec x f11); the y add (always + 0.0) is dropped to make room. Identical to stock at 30.
+0x028777F0 = .uint $wfA
+0x028777F4 = .uint $wfB
+0x028777F8 = .uint $wfC
+0x028777FC = .uint $wfD
+0x02877800 = .uint $wfE
+0x02877804 = .uint $wfF
+0x02877810 = .uint $wfG
+
+; Sword and shield underwater dive (group 4 act 0x21: after the lunge, X with the stick down; handler 0x028D4238, phase
+; S+7 = 1). Every frame in motion frames 18-76 the game builds (0, -10 x cos(..), 0), rotates it by the hunter's angles
+; (0x0205DB18) and adds it to the position without the frame step: the dive sank 189 units at 30, 384 at 60, 743 at
+; 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: scale the y before the rotation (rotation is linear) by
+; f30 = *[S+0x98]. Room: three redundant `lis rX,0x1008` (r12 already holds it) load the step; r31 (dead after the
+; phase check, restored by the epilogue) holds 0x1008 across the cos call, freeing the `lis r8` for one more fmuls.
+0x028D4354 = .uint $snsA
+0x028D435C = .uint $snsB
+0x028D4388 = .uint $snsC
+0x028D4398 = .uint $snsD
+0x028D43A0 = .uint $snsE
+0x028D43A4 = .uint $snsF
+0x028D43AC = .uint $snsG
+0x028D43BC = .uint $snsH
+0x028D43C0 = .uint $snsI
+0x028D43C4 = .uint $snsJ
+0x028D43C8 = .uint $snsK
+
+; Heavy bowgun underwater recoil (shot handler 0x02857728: underwater r6 = 1, heaviest kind r4 = 2 / 5 = actions 0x2F,
+; 0x32, 0x50; ammo recoil minus gun recoil above 10, e.g. Jhen Cannon + Crag S Lv2). Every frame in motion frames 8-110
+; the game rotates (0, 0, -10 x cos(..)) by the aim and adds it to the position without the frame step: 330 units of
+; push-back at 30, 648 at 60, 1110 at 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: three redundant
+; `lis rX,0x1008` (r8 already holds it) load f31 = *[S+0x98] (f31 = the window start, dead after 0x02857E7C), and the
+; three fadds become fmadds (pos += vec x f31).
+0x02857DFC = .uint $gunA
+0x02857E04 = .uint $gunB
+0x02857E08 = .uint $gunC
+0x02857E10 = .uint $gunD
+0x02857E14 = .uint $gunE
+0x02857E1C = .uint $gunF
+0x02857E5C = .uint $gunG
+0x02857E6C = .uint $gunH
+0x02857E7C = .uint $gunI
+
 ; Alatreon running turn (em024, fn 0x0249A790): while running it adds a fixed yaw step to S+0x94 every update
 ; (state 1 inside motion window 0x025B9038 / state 2 always): addi +-0x100 / +-0x180 at the 8 sites below ->
 ; 2x the turn per second at 60 (a slight turn becomes ~a semicircle). Per preset: 60 = half, 45 = 2/3.
@@ -155,6 +249,53 @@ moduleMatches = 0x348600A0
 ; 5 golf swings in 7 spins. Identical to stock at 30.
 0x0287F42C = .uint $golfA
 0x0287F434 = .uint 0xC00CDCB0
+
+; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
+; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
+; position (S+0xE0 / +0xE8) without the frame step: 674 units of push-back at 30, 975 at 60, 1570 at 120 (measured
+; 2026-11-27 on Cha-Cha, same code). Fix: f11 = *[S+0x98] (delta x 0.5, the step the golf counter reads) and the two
+; fadds become fmadds (pos += vec x f11); the y add (always + 0.0) is dropped to make room. Identical to stock at 30.
+0x02877310 = .uint $wfA
+0x02877314 = .uint $wfB
+0x02877318 = .uint $wfC
+0x0287731C = .uint $wfD
+0x02877320 = .uint $wfE
+0x02877324 = .uint $wfF
+0x02877330 = .uint $wfG
+
+; Sword and shield underwater dive (group 4 act 0x21: after the lunge, X with the stick down; handler 0x028D4238, phase
+; S+7 = 1). Every frame in motion frames 18-76 the game builds (0, -10 x cos(..), 0), rotates it by the hunter's angles
+; (0x0205DB18) and adds it to the position without the frame step: the dive sank 189 units at 30, 384 at 60, 743 at
+; 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: scale the y before the rotation (rotation is linear) by
+; f30 = *[S+0x98]. Room: three redundant `lis rX,0x1008` (r12 already holds it) load the step; r31 (dead after the
+; phase check, restored by the epilogue) holds 0x1008 across the cos call, freeing the `lis r8` for one more fmuls.
+0x028D3E6C = .uint $snsA
+0x028D3E74 = .uint $jpSnsB
+0x028D3EA0 = .uint $snsC
+0x028D3EB0 = .uint $snsD
+0x028D3EB8 = .uint $jpSnsE
+0x028D3EBC = .uint $snsF
+0x028D3EC4 = .uint $jpSnsG
+0x028D3ED4 = .uint $jpSnsH
+0x028D3ED8 = .uint $jpSnsI
+0x028D3EDC = .uint $snsJ
+0x028D3EE0 = .uint $snsK
+
+; Heavy bowgun underwater recoil (shot handler 0x02857728: underwater r6 = 1, heaviest kind r4 = 2 / 5 = actions 0x2F,
+; 0x32, 0x50; ammo recoil minus gun recoil above 10, e.g. Jhen Cannon + Crag S Lv2). Every frame in motion frames 8-110
+; the game rotates (0, 0, -10 x cos(..)) by the aim and adds it to the position without the frame step: 330 units of
+; push-back at 30, 648 at 60, 1110 at 120 (measured 2026-11-28 on Cha-Cha, same code). Fix: three redundant
+; `lis rX,0x1008` (r8 already holds it) load f31 = *[S+0x98] (f31 = the window start, dead after 0x02857E7C), and the
+; three fadds become fmadds (pos += vec x f31).
+0x02857970 = .uint $gunA
+0x02857978 = .uint $jpGunB
+0x0285797C = .uint $gunC
+0x02857984 = .uint $jpGunD
+0x02857988 = .uint $gunE
+0x02857990 = .uint $jpGunF
+0x028579D0 = .uint $gunG
+0x028579E0 = .uint $gunH
+0x028579F0 = .uint $gunI
 
 ; Alatreon running turn (em024, fn 0x0249A790): while running it adds a fixed yaw step to S+0x94 every update
 ; (state 1 inside motion window 0x025B9038 / state 2 always): addi +-0x100 / +-0x180 at the 8 sites below ->

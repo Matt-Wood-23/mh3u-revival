@@ -39,6 +39,7 @@ import reaper
 import limits
 import metrics
 import natcheck
+import winudp
 import matchmaking_handlers
 import relay
 import status_http
@@ -444,6 +445,7 @@ async def main():
 
 
 if __name__ == "__main__":
+    winudp.install()    # Windows hosts: one ICMP "port unreachable" left a UDP port deaf for good (see winudp.py)
     try:
         asyncio.run(main())
     except (KeyboardInterrupt, EOFError, asyncio.CancelledError):

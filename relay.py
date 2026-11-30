@@ -6,7 +6,7 @@ both Cemus send their encrypted gameplay UDP to one relay port, and the server f
 datagrams to the other observed endpoint.
 
 Originally by Dogchydios (github.com/dogchydios/mh3u-revival-relay), carried here with
-their commits intact and extended since -- see docs/UDP_RELAY_NOTES.md.
+their commits intact and extended since -- see llms.txt (Networking and the relay).
 """
 import asyncio
 import logging

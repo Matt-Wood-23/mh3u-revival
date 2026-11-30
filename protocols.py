@@ -39,7 +39,7 @@ def _warn_guest_pair_nat(a_pid, b_pid, host_pid):
     Such a pair has NO relay (probes are host-only by default) and, unlike a host pair, no
     room-station-URL channel either -- so a restrictive NAT on either end means the link
     never forms and the later joiner is ejected a few seconds after joining. Measured on
-    real hardware 2026-09-09; full analysis in docs/GUEST_PAIR_PROBLEM.md.
+    real hardware 2026-09-09; full analysis in llms.txt (Guest pairs).
 
     The fix is not a server setting: the affected player has to be the one who CREATES the
     room, which turns every link they are in into a host pair.
@@ -61,7 +61,7 @@ def _warn_guest_pair_nat(a_pid, b_pid, host_pid):
         "guest<->guest link %s <-> %s has a restrictive NAT: %s. This pair has no relay and "
         "no room-station channel, so it will probably FAIL and eject the later joiner. "
         "FIX: have that player CREATE the room instead of joining one (current room host is "
-        "pid=%s). See docs/GUEST_PAIR_PROBLEM.md.",
+        "pid=%s). See llms.txt (Guest pairs).",
         a_pid, b_pid, " and ".join(risky), host_pid)
 
 

@@ -1,34 +1,25 @@
 # Playing on a real Wii U
 
-You can join a MH3U Revival server from an actual Wii U — no emulator, no game dump. You
-need a console running [Aroma](https://wiiu.hacks.guide/) and one plugin file.
+You can play online from an actual Wii U, in the same halls and rooms as Cemu and Cha-Cha players. You need a
+console running [Aroma](https://wiiu.hacks.guide/) and one plugin file.
 
-> **Experimental.** Console support is new in v0.2.0-beta. It works — two real consoles and
-> a PC have hunted together over the internet — but expect rough edges, and read the
-> "who creates the room" section below, because it will bite you otherwise.
+> **Experimental.** It works (two real consoles and a PC have hunted together over the internet), but expect rough
+> edges.
 
 ---
 
-## Read this first: the host needs a public IP
+## Which server
 
-Most of this project's docs tell you to put everyone on **Tailscale or Radmin**. **A Wii U
-cannot do that** — there is no VPN client for the console, so it can only reach a server at
-a plain internet address.
+- **The official server** works from a console as it is: nothing to set up beyond typing its address in (step 3).
+  The address is the `host` in [servers.json](../servers.json).
+- **A friend's server:** a Wii U can't use a VPN app, so the friend has to host on their **public IP** with port
+  forwarding: [HOSTING.md](HOSTING.md#your-public-ip-port-forwarding). Only the person running the server forwards
+  anything; other players, consoles included, don't.
 
-So if anyone is playing on a real console, the person running the server has to be
-reachable on their **public IP**, which means port-forwarding. See
-[PUBLIC_HOSTING.md](PUBLIC_HOSTING.md).
-
-This affects the **server operator only**. Other players — including other console
-players — do not need to forward anything.
-
-**Hosting and playing on your own Wii U?** Give friends your **public** IP (run
-`curl.exe -4 ifconfig.me` on the server PC), not the `192.168.x.x` address `ipconfig`
-shows. That one only works inside your home, which is why your own console connects and
-nobody else can. On your console, keep the server PC's `192.168.x.x` address. In the
-launcher, type the public IP into **"or type any IP"** and tick the relay. The ports to
-open, and the NAT-loopback catch for your own console, are in
-[PUBLIC_HOSTING.md](PUBLIC_HOSTING.md).
+**Hosting and playing on your own Wii U?** Give friends your **public** IP, not the `192.168.x.x` address `ipconfig`
+shows: that one only works inside your home, which is why your own console connects and nobody else can. On your
+console, keep the server PC's `192.168.x.x` address. [HOSTING.md](HOSTING.md#your-public-ip-port-forwarding) has the
+ports to open and the catch for your own console.
 
 ---
 
@@ -77,20 +68,16 @@ one-time.
 
 ---
 
-## Who creates the room matters
+## Who creates the room matters (on a friend's server)
 
-**If your group has three or more players, the person with the most restrictive internet
-connection should be the one who CREATES the room.** Everyone else joins it.
+On the official server, game traffic goes through the server, so this doesn't apply.
 
-Get this wrong and the third person to join gets kicked back to single-player a few seconds
-after entering the room — repeatedly, with no error message that explains why.
-
-The host can identify who that is: their server log prints a warning naming the player when
-this is about to happen. Cellular/5G home internet, Starlink, hotspots and shared
-apartment/campus WiFi are the usual culprits.
-
-Two players are never affected — this only appears at three or more. The full explanation
-is in [GUEST_PAIR_PROBLEM.md](GUEST_PAIR_PROBLEM.md).
+On a friend's server that doesn't relay every link, **in a group of three or more, the person with the most
+restrictive internet should CREATE the room.** Get this wrong and the third person to join is kicked back to
+single-player a few seconds after entering, with no error that explains why. Mobile (5G) home internet, Starlink,
+hotspots and shared apartment or campus Wi-Fi are the usual culprits; the server's log names the player when it's
+about to happen. Two players are never affected. The host can fix it for good by relaying every link:
+[HOSTING.md](HOSTING.md#the-relay).
 
 ---
 
@@ -150,8 +137,8 @@ causes:
 
 **I host, my Wii U connects, but nobody else can.**
 You gave friends your home (LAN) address, such as `192.168.1.50`. Give them your public IP
-instead, and open the ports in [PUBLIC_HOSTING.md](PUBLIC_HOSTING.md). See "Hosting and
-playing on your own Wii U?" near the top of this page.
+instead, and open the ports in [HOSTING.md](HOSTING.md#your-public-ip-port-forwarding). See
+"Hosting and playing on your own Wii U?" near the top of this page.
 
 **It worked yesterday and now it doesn't.**
 If your host is on a home connection their public IP may have changed. Ask them to check,

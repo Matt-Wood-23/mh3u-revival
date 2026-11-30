@@ -106,10 +106,10 @@ RELAY_STRICT = os.environ.get("MH3U_RELAY_STRICT", "").strip() == "1"
 #          a guest<->guest pair DEADLOCKS it. The relay only learns a peer's endpoint from a
 #          packet that peer sends, and the affected peer never sends to a guest relay, so
 #          nothing is ever forwarded and the later joiner is ejected. Kept only because it
-#          is the A/B that proved it. See docs/GUEST_PAIR_PROBLEM.md.
+#          is the A/B that proved it. See llms.txt (Guest pairs).
 #   off  - never rewrite probes. Relay ports then carry nothing; gameplay is fully direct.
 # "host" and "off" both expose real peer addresses for guest<->guest pairs -- at 3+ players
-# the relay cannot cover every link. Again: docs/GUEST_PAIR_PROBLEM.md.
+# the relay cannot cover every link. Again: llms.txt (Guest pairs).
 RELAY_PROBES_MODE = os.environ.get("MH3U_RELAY_PROBES", "host").strip().lower()
 if RELAY_PROBES_MODE in ("1", "true", "yes"):
     RELAY_PROBES_MODE = "all"
@@ -132,7 +132,7 @@ if RELAY_PROBES_MODE not in ("all", "host", "off"):
 # carries the relay IP. Measured 2026-11-22 with three Cemus behind simulated NATs: a
 # symmetric-NAT guest, which loses every direct guest link, stays in a 3-player room. Costs: all gameplay traffic goes through the server (~1-1.6 KB/s each way
 # per pair in town), and guest<->guest links take ~17 s to come up instead of ~1-2 s (with
-# identical public IPs the game tries LAN addresses first). docs/GUEST_PAIR_PROBLEM.md.
+# identical public IPs the game tries LAN addresses first). llms.txt (Guest pairs).
 RELAY_ALL_REQUESTED = os.environ.get("MH3U_RELAY_ALL", "").strip().lower() in ("1", "true", "yes")
 RELAY_ALL = RELAY_ALL_REQUESTED and RELAY_MODE == "force"
 if RELAY_ALL:

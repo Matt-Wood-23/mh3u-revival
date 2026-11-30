@@ -1,0 +1,258 @@
+# MH3U Revival
+
+> Online play for Monster Hunter 3 Ultimate (Wii U) after Nintendo's shutdown: an independent reimplementation of the
+> game's Nintendo NEX servers in Python, plus client patches for Cemu, a Wii U Aroma plugin and the Cha-Cha PC port.
+> Gathering halls, rooms, chat and 4-player hunts; the US, EU and Japanese versions play together. There is an
+> official public server, and anyone can host their own.
+
+Repository: https://github.com/Matt-Wood-23/mh3u-revival (server, launcher, docs; GNU AGPL-3.0). Community:
+https://discord.gg/HTEWJDYgzJ. This file is the technical reference; the docs below are the player-facing guides.
+
+## Docs
+
+- [README.md](README.md): what it is, how to start playing, the official server.
+- [docs/PLAYING.md](docs/PLAYING.md): the Cemu bundle step by step, event quests, FPS Normalization, Cemu Enhanced,
+  Cha-Cha, Linux / Steam Deck, Android, setting up your own Cemu.
+- [docs/HOSTING.md](docs/HOSTING.md): hosting a server (launcher Host tab, VPN apps, public IP and ports, the relay,
+  running from source, a public cloud server, announcements and restarts, metrics).
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): fixes for players.
+- [docs/WIIU_CONSOLE.md](docs/WIIU_CONSOLE.md): the Wii U plugin.
+- [events/README.md](events/README.md): the official event quests and how to submit one.
+- [dist/launcher/README.md](dist/launcher/README.md): the launcher's internals (identity, updater, event quest packs,
+  support report).
+- [wiiu_plugin/README.md](wiiu_plugin/README.md): the plugin's source and build.
+- [servers.json](servers.json): the official server list the launcher downloads at every start.
+
+## How online works
+
+The game links Nintendo's NEX networking library statically and keeps it; only the address it reaches changes.
+
+1. **Token.** At Network Mode the game calls `nn::act::AcquireNexServiceToken` (`ACTNexAuthenticationResult`, 0x25C
+   bytes: token at 0, NEX password at 0x204, host string at 0x248 (16 bytes, so an IPv4 address), big-endian u16 port
+   at 0x258). Nintendo's account server answered this on the console. The clients answer it locally with the Revival
+   server's address and the NEX password `mh3u_revival_pw`. The server accepts any token.
+2. **Auth server, UDP 1223.** PRUDP (NEX over UDP), Rendez-Vous authentication: logs the player in and issues a
+   kerberos ticket for the secure server.
+3. **Secure server, UDP 1224.** Halls, rooms, presence, NAT traversal, chat (MessageDelivery), notifications.
+4. **NAT check, UDP 10025.** Before creating a room the game looks up `nncs1/nncs2.app.nintendowifi.net` and asks
+   them for its own public address (packet types 0x65 / 0x67). The clients send those lookups to the Revival server,
+   and `natcheck.py` answers with the address it sees. The game then reports `report_nat_properties` (natm / natf).
+   Without an answer, the game refuses to create rooms.
+5. **Rooms.** Every player in a room connects to every other player (a full mesh, up to 6 links in a room of 4), over
+   UDP. The server brokers each link with NAT-traversal probes (`request_probe_initiation_ext` → `InitiateProbe`),
+   and with the relay on it carries the traffic itself. Each player reports `report_nat_traversal_result` per link.
+
+Values from the retail game (public, they must match the client): game server ID `0x10104D00`, access key
+`cb2b2f5a`, NEX version `30000` (`config.py`). The server is built on
+[NintendoClients](https://github.com/kinnay/NintendoClients), patched for MH3U's legacy PRUDP v1 signature in
+[the mh3u-revival branch](https://github.com/Matt-Wood-23/NintendoClients/tree/mh3u-revival) (placed at
+`../external/NintendoClients`).
+
+**Identity.** No accounts or registration. A player is a random principal ID (PID) in `0x40000000`–`0x6FFFFFFF`,
+made on the client side once: the launcher writes it into Cemu's `account.dat`, Cha-Cha keeps it in
+`data/mh3u_account.txt`, a Wii U uses its own account's. The server takes any numeric PID and derives the kerberos
+keys from it and the NEX password (`users.py`). A second live connection with the same PID is logged and wins (a
+reconnect looks exactly like that).
+
+## Halls, rooms and versions
+
+- **Halls** are NEX communities: a world (gid `0x101`–`0x10F`, up to 15) with a lobby inside it (world gid +
+  `0x100`). `MH3U_HALL_NAMES` sets their names and number. Each hall exists twice: a Western copy (`0x10N`, names
+  packed as `EN:FR:IT:DE:ES`) and a Japanese copy (`0x11N`, plain names), because the builds read names differently: the US game shows the first `:` segment, the EU game picks its language only when
+  there are exactly 5 segments, the JP game shows the raw string (blank past about 63 characters). The two copies
+  share their member count, roster and lobby chat. `attribs[0]` of a hall is its type, which only picks the
+  description text.
+- **Rooms** are matchmake sessions (`CreateMatchmakeSession`, `JoinMatchmakeSessionEx`, `BrowseMatchmakeSession`).
+  Each hall lists only the rooms made in it: a room's hall is its lobby in `attribs[1]`, else the hall byte at 0x134
+  of its application data.
+- **Cross-version rooms** need a per-viewer translation of each room (`room_view` in `matchmaking_handlers.py`):
+  `attribs[1]` lobby gid, `attribs[2]` region (JP 1, Western 2), and the last byte of the application data (0x134,
+  the creator's hall low byte: 0x13 JP, 0x03 Western). Shouts from the JP game carry the language tag `jpn`, which
+  Western builds drop: the server rewrites it to `eng` for Western recipients.
+- **Room size:** 4 (the game's limit). Hall size: `MH3U_HALL_MAX`, 16 by default.
+
+## Leaving, crashes and the reaper
+
+MH3U's room host has no way of its own to notice a guest leaving: the original servers told it. The server pushes a
+NotificationEvent (protocol 0xE) to the remaining members, type **3007** (EndParticipation) on a clean leave and
+**3008** (Disconnect) when a player drops, with `param2` = the leaving PID. The game's notification handler then
+removes the player from its own roster (`protocols.push_participation_left`). `reaper.py` logs out connections silent
+for `MH3U_REAP_TIMEOUT` seconds (45 by default; a crashed Cemu sends nothing), which pushes the 3008 and frees
+halls and rooms. PRUDP resends lost packets after 1 s: the game gives up on a room join after 10 s.
+
+## Networking and the relay
+
+- **Advertised address.** `MH3U_ADVERTISE` replaces loopback-observed addresses (a player on the server's own PC) in
+  what the server hands out. Peers' NAT probes are re-stamped to the address the server actually observed them at,
+  which is what makes VPN apps like Radmin work (Cemu reports its raw public IP there).
+- **Relay (`relay.py`, from Dogchydios' fork).** One UDP port per pair of players, from
+  `MH3U_RELAY_PORT_START`–`_END` (27100–27387 = 288 ports = 48 full rooms). A port learns the first two endpoints that
+  send to it and forwards between them, buffering until both are known. `MH3U_RELAY=force` relays every eligible link
+  and fails closed (refuses the join) when the pool runs out; `auto` starts direct and relays a PID pair after its
+  direct link failed (in memory, `relay_policy.py`); `off` is plain direct play. `MH3U_RELAY_STRICT=1` drops
+  datagrams from IPs that aren't the pair's (IP only: the game sends game traffic from a different port than its
+  login).
+- **Guest pairs.** Links between two non-host players behave differently. A joining guest learns the other guests'
+  addresses from the room host, over the room connection, as each guest's REGISTER reply (its real public address).
+  The game rejects an `InitiateProbe` whose IP differs from the address it already knows for that peer (a different
+  port is fine). So relaying a guest pair alone fails, and a player behind a strict NAT (symmetric, as on mobile
+  internet) drops out of rooms of 3+ when not hosting. `MH3U_RELAY_ALL=1` (with `force`) stamps the relay's address
+  into every REGISTER reply, so every address a player hears is the relay's and every link can be relayed. Costs:
+  all game traffic goes through the server (about 1–1.6 KB/s each way per pair), and guest links take about 17 s to
+  come up (with everyone apparently on one public IP, the game first tries the LAN address). The official server runs
+  `force` + `RELAY_ALL`. Without it, the rule is: the player with the strictest NAT (natm=2) creates the room; the
+  server logs a warning naming them.
+- **Mixed LAN and internet.** With the relay on a public address, peers seen on a private address get
+  `MH3U_RELAY_ADVERTISE_LAN` instead (auto-detected when unset).
+
+## Chat and announcements
+
+Shouts are MessageDelivery method 1: the server forwards the body to the members of the sender's hall or room and
+must reply (the game sends no more shouts until it gets one). Lobby chat doesn't reach players inside rooms. Rate
+limit: `MH3U_SHOUTS_PER_SEC` / `MH3U_SHOUT_BURST`. Announcements (`announce.py`) are shouts from a "Server" hunter,
+split into messages of `MH3U_ANNOUNCE_MAX_CHARS`; planned-restart notices (`maintenance.py`) come in English,
+Japanese, French, German, Italian and Spanish, by each player's chat language.
+
+## Status, admin and metrics
+
+- **Status page** (`MH3U_STATUS_PORT`, TCP): `GET /status` returns JSON counts only: `online`, `players`, `rooms`,
+  `players_in_rooms`, per-hall counts, today's peak, uptime, relay traffic. The launcher reads it for servers in
+  `servers.json`.
+- **Admin port** (`MH3U_ADMIN_PORT`, 127.0.0.1 only, reached over SSH): `POST /announce` (`?scope=halls|rooms`),
+  `POST /restart?wait=idle|empty|now&max_minutes=N`, `GET /restart`, `POST /restart/cancel`, `GET /players`,
+  `GET /metrics?days=N&tz=MIN`, and an admin page at `/`. It answers only requests addressed to localhost. A planned
+  restart exits with code 75; systemd (`Restart=on-failure`) brings the server back with the code on disk.
+- **Metrics** (`metrics.py`, on with the status page or Discord): one JSON line per session, hour, room, join and link
+  in `<state dir>/metrics/events-YYYY-MM.jsonl`: PIDs, hunter names, HR, game version, ping (the round trip the game
+  measures at login), never IP addresses. Country and state come from a local DB-IP Lite database (`geoip.py`,
+  `deploy/geoip_update.py`); only those are kept.
+- **Discord** (`discord_status.py`): a status message edited in place, and start / stop / crash alerts.
+
+## Clients
+
+- **Cemu fork** ([mh3u-revival branch](https://github.com/Matt-Wood-23/Cemu/tree/mh3u-revival), MPL-2.0): answers
+  the NEX token with the server in `mh3u_server.txt` (an IPv4 address, `host:port` accepted), gated on the game
+  server ID so all three versions work (US `0005000010118300`, EU `0005000010117200`, JP `0005000010104D00`); sends
+  the `nncs*` lookups to the server; lets RPLs shipped with the title override HLE modules (the JP boot fix); custom
+  texture packs by content hash. Cemu's own online gate needs `otp.bin`, `seeprom.bin` and certificates to exist
+  (placeholders from `dist/make_online_files.py`: zeros and empty stubs, no Nintendo data), a valid `account.dat`
+  (AccountId, password cache, PID) and Network Service = Nintendo in `settings.xml`.
+- **Launcher** (`dist/launcher/launcher.py`, standard library only, built into `MH3U_Online.exe` with PyInstaller):
+  Join (official servers from `servers.json`, resolved at every launch; a friend's address; Test connection = a NAT
+  check on UDP 10025; event quests; Copy my logs; Play with Cemu or Cha-Cha), Host (`server.exe` with
+  `MH3U_ADVERTISE`, relay checkbox = `MH3U_RELAY=force` + `MH3U_RELAY_ALL=1`), self-updater from GitHub releases
+  (never touches saves, the dump, `mh3u_server.txt` or the launcher's settings; also updates Cha-Cha when the release's
+  `MH3U_ChaCha.zip` changes), six languages (`launcher_i18n.py`). Self-test:
+  `python dist/launcher/launcher.py --selftest`.
+- **Wii U plugin** (`wiiu_plugin/`, Aroma WUPS): on a console the token fetch is HTTPS with a pinned Nintendo
+  certificate, so the plugin replaces `nn::act::AcquireNexServiceToken` itself. Config menu L + DPAD-Down + Minus;
+  optional `sd:/wiiu/mh3u_server.txt`; log `sd:/wiiu/mh3u_plugin.log`.
+- **Cha-Cha** ([Cha-Cha-MH3U-Revival](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival), GPL-3.0): the native
+  PC port (static recompilation of the US v32 executable) with `runtime/os/online.cpp`: `nsysnet` on Winsock, `nn_ac`,
+  `nn_act` (token, PID), `nn_fp` logged in with no friends. Server in `data/mh3u_server.txt`. Windows only. Plays the
+  European v32 game too: its game files are the US ones, and its data sections are turned into the US ones at load
+  (`runtime/boot/eu_image.cpp`, checked against the US SHA-1s). The launcher installs it from the release asset
+  `MH3U_ChaCha.zip` into `ChaCha\` next to it, points it at the game Cemu knows and copies the Cemu save once.
+- **Linux / Steam Deck and Android:** community builds by jM5557 (AppImage of the Cemu fork with its own launcher;
+  [Cemu-Android-MH3U-Revival](https://github.com/jM5557/Cemu-Android-MH3U-Revival)).
+
+## Game mods in this repo
+
+- **Event quests.** `events/` holds the official event quests; the launcher writes them, and the 38 download quests
+  copied from the player's own game files, into the save's event packs: event quests into `quest3`, then `quest1`,
+  then `quest2`, the Challenge quests (61000–61009) into `quest4`. The game skips a pack whose header name hash
+  (JAMCRC at +0x14) doesn't match its file name, and stops reading a pack at an empty slot, so the launcher compacts
+  every pack it changes. Online, event quests come from the room's host. The JP game never reads the save's packs (it
+  loads every quest once at boot, from the list in its own `quest00.arc`), so the event quest fix's JP group loads a
+  second list after the game's own loop (`0x0216579C`): `quest\revival` and each `quest\q_NNNNN` it names, at most
+  150 (the table is allocated 150 entries larger at `0x021656C4`), as loose files from the pack's content folder; a
+  missing list is skipped. At Save + Play the launcher writes that list (an rQuestList) and JP-layout copies of the
+  official event quests (English text) there, also when there is no US/EU save. 20151 is skipped: it is the Western
+  copy of the JP game's own 20101.
+- **Cross-version event quest fix** (`graphic_packs/MH3U_EventQuestFix`): without it, a guest on a different version
+  from the host crashes on the host's event quest. The launcher fills in its quest-name tables from the player's own
+  game files (`eventfix_names.py`); the repo copy holds only this project's quest names.
+- **FPS Normalization** (`graphic_packs/MH3U_FPS_Cap`, Cemu patches): switches on the game's own frame limiter (it
+  ships off, so Cemu runs the game uncapped) and scales the per-frame constants that assumed 30 fps. Presets 30 / 45 /
+  60 / uncapped. Module checksums: US `0x9d2f15e5`, EU `0xada406e7`, JP `0x348600a0`; EU with chantox1's patcher
+  `0xa386faf4`, `0x9f1d81a4`, `0x913f7db7`. Technique after
+  [fadillzzz/mh3u-patches](https://github.com/fadillzzz/mh3u-patches) (3DS).
+
+## Server settings
+
+Environment variables, read at startup (`config.py`, `limits.py` and the module that uses each).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MH3U_ADVERTISE` | none | address handed to players; replaces loopback-observed peers |
+| `MH3U_BIND` | `0.0.0.0` | bind address |
+| `MH3U_HALL_NAMES` | `Gathering Hall 1..N` | comma-separated hall names; sets the hall count. Translations `\|`-separated EN\|FR\|IT\|DE\|ES; 24 characters max, `:` replaced |
+| `MH3U_HALL_NAMES_JP` | the English names | names for the JP copies, by position |
+| `MH3U_HALL_TYPE` | `1` | hall type: 1 all HR, 2 G Rank, 3 High Rank, 4 Novice, 5 Help wanted (description text only) |
+| `MH3U_NUM_WORLDS` | `1` | hall count when `MH3U_HALL_NAMES` is unset |
+| `MH3U_HALL_MAX` | `16` | hunters per hall |
+| `MH3U_ROOM_MAX` | `4` | hunters per room (the game's limit; leave it) |
+| `MH3U_RELAY` | `off` | `force`, `auto` or `off` |
+| `MH3U_RELAY_ALL` | off | `1` with `force`: relay every link (see Guest pairs) |
+| `MH3U_RELAY_PROBES` | `host` | which probes are relayed; `all` relays guest probes without `RELAY_ALL` and breaks rooms of 3 |
+| `MH3U_RELAY_ADVERTISE` | = `MH3U_ADVERTISE` | the relay's address for players |
+| `MH3U_RELAY_ADVERTISE_LAN` | auto | the relay's address for peers seen on a private address |
+| `MH3U_RELAY_PORT_START` / `_END` | `27100` / `27387` | relay port pool (UDP, one port per pair) |
+| `MH3U_RELAY_IDLE_TIMEOUT` | `300` | seconds before an idle relay port is freed |
+| `MH3U_RELAY_STRICT` | off | `1`: drop datagrams from IPs that aren't the pair's |
+| `MH3U_RELAY_AUTO_MAX_CLIENTS` / `_MAX_PAIRS` | `500` / `2000` | `auto` mode memory caps |
+| `MH3U_RELAY_AUTO_PAIR_TTL` / `_CLIENT_TTL` | `259200` / `3600` | seconds a learned pair / client stays relayed |
+| `MH3U_RELAY_AUTO_BAD_NATM` / `_BAD_NATF` | none | natm / natf values that relay a client straight away in `auto` |
+| `MH3U_NATCHECK` / `MH3U_NATCHECK_PORT` | on / `10025` | the NAT-check responder |
+| `MH3U_REAP_TIMEOUT` | `45` | seconds of silence before a connection is logged out (`0` = never) |
+| `MH3U_NOTIFY_ON` | `1` | push the leave notifications (3007 / 3008) |
+| `MH3U_HOST_FREE` / `MH3U_HOST_HINT` | `0` | legacy leave fix that edits a host Cemu's memory on the same PC (`host_roster_free.py`) |
+| `MH3U_MAX_CONNECTIONS` | `128` | live secure connections |
+| `MH3U_MAX_CONNECTIONS_PER_IP` | `16` | per source IP (loopback exempt) |
+| `MH3U_MAX_ROOMS` | `48` | live rooms |
+| `MH3U_MAX_ROOM_PARTICIPANTS` | `32` | fail-safe per-room ceiling |
+| `MH3U_MAX_RUNTIME_COMMUNITIES` / `_COMMUNITIES_PER_OWNER` | `64` / `4` | communities players may create |
+| `MH3U_MAX_GID_LIST` | `64` | bound on id and URL lists clients send |
+| `MH3U_SHOUTS_PER_SEC` / `MH3U_SHOUT_BURST` | `4` / `8` | chat rate limit per player |
+| `MH3U_SHOUT_BROADCAST_FALLBACK` | `1` | a shout from a player the server can't place in a hall or room goes to every player; `0` keeps shouts to the sender's own gathering (better for a big public server) |
+| `MH3U_STATUS_PORT` | off | TCP port of the status page |
+| `MH3U_STATUS_INTERVAL` | `60` | seconds between STATUS log lines |
+| `MH3U_STATUS_MAX_CONNECTIONS` | `64` | open connections to the status page |
+| `MH3U_ADMIN_PORT` | off | TCP port of the admin port (127.0.0.1) |
+| `MH3U_ANNOUNCE_NAME` | `Server` | hunter name of announcements (10 characters) |
+| `MH3U_ANNOUNCE_MAX_CHARS` | `45` | characters per announcement message (80 max) |
+| `MH3U_STATE_DIR` | `state` | Discord message id, `stats.json`, metrics |
+| `MH3U_METRICS` | with status or Discord | `0` / `1` force metrics off / on |
+| `MH3U_METRICS_MONTHS` | `13` | months of metrics kept |
+| `MH3U_GEOIP` | `<state dir>/geoip/geoip.bin` | location database |
+| `MH3U_EGRESS_WARN_GB` | `5000` | monthly relay traffic that triggers a Discord alert (`0` = never) |
+| `MH3U_DISCORD_STATUS_WEBHOOK` / `_ALERT_WEBHOOK` | none | Discord webhook URLs |
+| `MH3U_DISCORD_INTERVAL` | `60` | seconds between status message updates (30 minimum) |
+| `MH3U_SERVER_NAME` | `MH3U Revival server` | name in Discord messages |
+| `MH3U_LOG_FILE` / `_LOG_MAX_MB` / `_LOG_BACKUPS` | `server.log` / `5` / `5` | log file and rotation |
+
+Debugging switches: `MH3U_PKT_LOG=1` (per-packet PRUDP log), `MH3U_RAW=1` (raw RMC bytes), `MH3U_DEBUG_ROOMDATA=1`
+(room application data and shout bytes), `MH3U_AUTH_FAST=0` (uncached ticket path), `MH3U_SHOUT_REPLY`,
+`MH3U_NOTIFY_TYPE` / `_PARAM2` / `_TRIGGER`, `MH3U_EMPTY_LOBBYS`, `MH3U_EMPTY_OFFICIAL`, `MH3U_SIMPLE_COMM`
+(experiments; see the code).
+
+## Code map
+
+| Path | What |
+|---|---|
+| `server.py` | entry point: auth (1223) and secure (1224) servers, tickets, STATUS lines, clean shutdown |
+| `protocols.py` | secure-server RMC handlers: register, NAT traversal, notifications, chat, the PID guard |
+| `matchmaking_handlers.py` | halls, rooms, browse, joins, `room_view`, the registries (`REGISTRY`, `COMMUNITY`, `CLIENTS`, `STATIONS`) |
+| `natcheck.py` | the NAT-check responder (UDP 10025) |
+| `relay.py`, `relay_policy.py` | the relay and the `auto` policy |
+| `reaper.py` | logs out silent connections |
+| `limits.py`, `config.py`, `users.py` | limits, settings and game values, PID keys |
+| `announce.py`, `maintenance.py` | announcements, planned restarts |
+| `status_http.py`, `admin_http.py`, `admin_page.py`, `admin_world.py`, `who.py` | status page, admin port and page, world map outlines, player list |
+| `metrics.py`, `server_stats.py`, `geoip.py`, `discord_status.py` | metrics, persisted counters, locations, Discord |
+| `host_roster_free.py` | the legacy leave fix (off) |
+| `dist/` | the launcher, `make_account.py`, `make_online_files.py`, `bundle_settings.xml`, bundle text files |
+| `deploy/` | `oracle_vm_setup.sh` (cloud VM setup), `geoip_update.py`, `metrics_backfill.py`, `uptime_check.py`, `world_map_build.py` |
+| `events/`, `graphic_packs/`, `wiiu_plugin/` | event quests, Cemu graphic packs, the Wii U plugin |
+| `tests/` | `python -m pytest tests`; `tests/extkit/` has `check_server_leg.py` and `check_natcheck.py` to test a server from outside; `load_sim.py` simulates many players |
+| `servers.json` | the official server list |

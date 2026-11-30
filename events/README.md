@@ -5,7 +5,9 @@ when you press **Save + Play** (Join tab, "Add the official event quests to my g
 default), and they show up with the other event quests at the Quest Counter. Online, event
 quests come from the room's host, so the others in the room don't need them.
 
-They work on the US and EU games. The Japanese game isn't supported yet.
+They work on the US, EU and Japanese games. The Japanese game doesn't read the save's quest
+packs, so for it the launcher puts the quests in the cross-version event quest fix pack
+instead, in English.
 
 ## Make your own and send it in
 

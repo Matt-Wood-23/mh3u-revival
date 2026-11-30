@@ -86,4 +86,4 @@ Tiers 1-2 validate the **server** is reachable; the game-to-game P2P link is a s
 layer these probes don't touch. The host-hosted topology (NAT'd/CGNAT joiner → reachable
 host) **is proven live** on the bare internet; a *joiner-hosted* room between two NAT'd
 players is not. The final check is always Tier 3: a real joiner entering a real room —
-see [docs/PUBLIC_HOSTING.md](../../docs/PUBLIC_HOSTING.md) for the full runbook.
+see [docs/HOSTING.md](../../docs/HOSTING.md#your-public-ip-port-forwarding) for the full runbook.

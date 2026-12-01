@@ -151,6 +151,7 @@ PROTECTED_PREFIXES = (
     os.path.join("portable", "mlc01", "usr", "save"),                # account.dat + game saves
     os.path.join("portable", "mlc01", "usr", "title"),               # the user's game dump
     os.path.join("ChaCha", "data"),                                   # Cha-Cha's settings + saves
+    os.path.join("ChaChaJP", "data"),                                 # Cha-Cha JP's
 )
 
 
@@ -983,11 +984,19 @@ def quest_list_xfs(nos):
 
 def install_jp_event_quests(root, official, log=print):
     """Write the official event quests for the Japanese game into the event quest fix pack
-    (see above), except copies of quests it already has; files for quests no longer listed
-    are removed. Returns how many are in place, or None if the pack isn't in this bundle."""
+    (see above; write_jp_event_quests). Returns how many are in place, or None if the pack
+    isn't in this bundle."""
     if not (Path(root) / PACKS_REL / EVENT_FIX_PACK / "rules.txt").is_file():
         return None
-    qdir = Path(root) / JP_EVENT_REL
+    return write_jp_event_quests(Path(root) / JP_EVENT_REL, official, log)
+
+
+def write_jp_event_quests(qdir, official, log=print):
+    """The official event quests for the Japanese game as files in `qdir` (a content layer's
+    nativeCafe/quest: the event quest fix pack's on Cemu, Cha-Cha JP's data/mods/content),
+    except copies of quests it already has; files for quests no longer listed are removed.
+    Returns how many are in place."""
+    qdir = Path(qdir)
     files = {}
     for no in sorted(official):
         if no in JP_BUILTIN_COPIES:
@@ -1179,12 +1188,17 @@ def install_event_quests(root, log=print, fetch=True):
     if cemu_open:
         log(T("[Events] Cemu is open; close it to update the event quests."))
     jp = not cemu_open and (root / PACKS_REL / EVENT_FIX_PACK / "rules.txt").is_file()
-    if not saves and not jp:
+    # Cha-Cha JP reads its files at save load: written even while it's open
+    chacha_jp = chacha_installed(root, CHACHA_JP)
+    if not saves and not jp and not chacha_jp:
         return
     official = load_event_quests(root, fetch=fetch, log=log)
-    if jp and official is not None:
+    for target in ([root / JP_EVENT_REL] if jp else []) + ([root / CHACHA_JP.quest_rel]
+                                                          if chacha_jp else []):
+        if official is None:
+            break
         try:
-            install_jp_event_quests(root, official, log)
+            write_jp_event_quests(target, official, log)
         except OSError as e:
             log(T("[Events] Couldn't write the event quests for the Japanese game ({err}).",
                   err=e))
@@ -1263,9 +1277,50 @@ CHACHA_CONFIG_HEAD = ("# Cha-Cha settings. game = your own dump of Monster Hunte
                       "European) + update v32:\n# a .wua file or game folders (code, content, meta). "
                       "Several game lines are combined.\n")
 
+# Cha-Cha JP: the same port recompiled from the Japanese game's code (Monster Hunter 3 (tri-) G HD
+# Ver., update v96). A separate program (Cha-Cha-JP.exe) with its own folder, release asset and data,
+# as the Japanese game has its own save; online it plays with the US/EU games (the server lists every
+# hall for both). The official event quests reach it as files in its data folder's content layer
+# (write_jp_event_quests), the same files the event quest fix pack gives the Japanese game on Cemu.
+CHACHA_JP_DIR = "ChaChaJP"
+CHACHA_JP_EXE = "Cha-Cha-JP.exe"
+CHACHA_JP_ZIP = "MH3U_ChaCha_JP.zip"
+JP_GAME_TITLE, JP_UPDATE_TITLE = "0005000010104d00", "0005000e10104d00"
+CEMU_JP_SAVE_REL = os.path.join("portable", "mlc01", "usr", "save", "00050000", "10104d00",
+                                "user", "80000001")
+CHACHA_JP_CONFIG_HEAD = ("# Cha-Cha JP settings. game = your own dump of Monster Hunter 3 (tri-) G HD "
+                         "Ver. (Japanese) + update v96:\n# a .wua file or game folders (code, "
+                         "content, meta). Several game lines are combined.\n")
 
-def chacha_installed(root):
-    return (Path(root) / CHACHA_DIR / CHACHA_EXE).is_file()
+
+class ChaChaKind:
+    """One Cha-Cha program and its folder: CHACHA (the US code: the US or European game) or
+    CHACHA_JP (the Japanese code: the Japanese game)."""
+
+    def __init__(self, key, folder, exe, zip_name, games, update_version, cemu_saves,
+                 config_head):
+        self.key, self.dir, self.exe, self.zip = key, folder, exe, zip_name
+        self.games, self.update_version = games, update_version     # {region: (game, update)}
+        self.cemu_saves, self.config_head = cemu_saves, config_head
+        self.data_rel = os.path.join(folder, "data")
+        self.srvfile_rel = os.path.join(self.data_rel, "mh3u_server.txt")
+        self.config_rel = os.path.join(self.data_rel, "config.ini")
+        self.save_rel = os.path.join(self.data_rel, "save", "80000001")
+        self.asset_rel = os.path.join(folder, "revival_asset.txt")     # which zip is in place
+        self.quest_rel = os.path.join(self.data_rel, "mods", "content", "nativeCafe", "quest")
+
+
+CHACHA = ChaChaKind("chacha", CHACHA_DIR, CHACHA_EXE, CHACHA_ZIP, CHACHA_GAMES,
+                    CHACHA_UPDATE_VERSION, (CEMU_US_SAVE_REL, CEMU_EU_SAVE_REL), CHACHA_CONFIG_HEAD)
+CHACHA_JP = ChaChaKind("chacha_jp", CHACHA_JP_DIR, CHACHA_JP_EXE, CHACHA_JP_ZIP,
+                       {"jp": (JP_GAME_TITLE, JP_UPDATE_TITLE)}, 96, (CEMU_JP_SAVE_REL,),
+                       CHACHA_JP_CONFIG_HEAD)
+CHACHA_KINDS = {k.key: k for k in (CHACHA, CHACHA_JP)}     # the Join tab's "Play with" values
+
+
+def chacha_installed(root, kind=None):
+    kind = kind or CHACHA
+    return (Path(root) / kind.dir / kind.exe).is_file()
 
 
 def release_asset_ids(api_json_bytes):
@@ -1282,17 +1337,18 @@ def release_asset_ids(api_json_bytes):
     return out
 
 
-def read_chacha_asset(root):
+def read_chacha_asset(root, kind=None):
     try:
-        return (Path(root) / CHACHA_ASSET_REL).read_text(encoding="utf-8").strip()
+        return (Path(root) / (kind or CHACHA).asset_rel).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
 
-def chacha_update_needed(root, asset_ids):
-    """True if Cha-Cha is installed and the release has a different CHACHA_ZIP."""
-    new = asset_ids.get(CHACHA_ZIP)
-    return bool(new) and chacha_installed(root) and read_chacha_asset(root) != new
+def chacha_update_needed(root, asset_ids, kind=None):
+    """True if this Cha-Cha is installed and the release has a different zip of it."""
+    kind = kind or CHACHA
+    new = asset_ids.get(kind.zip)
+    return bool(new) and chacha_installed(root, kind) and read_chacha_asset(root, kind) != new
 
 
 def plan_chacha_files(members, exists):
@@ -1315,15 +1371,16 @@ def plan_chacha_files(members, exists):
     return out
 
 
-def apply_chacha_zip(zip_path, root, asset_id="", log=print):
-    """Unpack a Cha-Cha zip into CHACHA_DIR (see plan_chacha_files), then note which asset
+def apply_chacha_zip(zip_path, root, asset_id="", log=print, kind=None):
+    """Unpack a Cha-Cha zip into its folder (see plan_chacha_files), then note which asset
     it was. Returns the number of files written."""
-    dest = Path(root) / CHACHA_DIR
+    kind = kind or CHACHA
+    dest = Path(root) / kind.dir
     n = 0
     with zipfile.ZipFile(zip_path) as zf:
         plan = plan_chacha_files(zf.namelist(), lambda rel: (dest / rel).exists())
-        if not any(rel.lower() == CHACHA_EXE.lower() for _, rel in plan):
-            raise ValueError(f"{CHACHA_EXE} isn't in {Path(zip_path).name}")
+        if not any(rel.lower() == kind.exe.lower() for _, rel in plan):
+            raise ValueError(f"{kind.exe} isn't in {Path(zip_path).name}")
         for m, rel in plan:
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1334,7 +1391,7 @@ def apply_chacha_zip(zip_path, root, asset_id="", log=print):
             except PermissionError:
                 log(T("  skip (in use): {m}", m=rel))
     if asset_id:
-        (Path(root) / CHACHA_ASSET_REL).write_text(asset_id + "\n", encoding="utf-8")
+        (Path(root) / kind.asset_rel).write_text(asset_id + "\n", encoding="utf-8")
     return n
 
 
@@ -1397,13 +1454,14 @@ def wua_titles(path):
     return out
 
 
-def _cemu_game_candidates(root):
+def _cemu_game_candidates(root, titles=WEST_GAME_TITLES):
     """Folders (and .wua files) where this bundle's Cemu may keep games: its own mlc01
-    titles and updates, the recently launched games, then the Game Paths (three levels)."""
+    titles and updates (`titles`: the low halves of the title ids), the recently launched
+    games, then the Game Paths (three levels)."""
     root = Path(root)
     mlc = root / "portable" / "mlc01" / "usr" / "title"
-    cands = ([mlc / "00050000" / t for t in WEST_GAME_TITLES]
-             + [mlc / "0005000e" / t for t in WEST_GAME_TITLES])
+    cands = ([mlc / "00050000" / t for t in titles]
+             + [mlc / "0005000e" / t for t in titles])
     try:
         text = (root / CEMU_SETTINGS_REL).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -1433,24 +1491,28 @@ def _cemu_game_candidates(root):
     return out
 
 
-def find_chacha_game(root, cands=None):
-    """What Cha-Cha should play, from what this bundle's Cemu knows, as (sources, base
-    found, update version found or None, region "us"/"eu" or None). sources = [a .wua
-    holding the game and its v32 update] or [game folder, v32 update folder], or [] when
-    there aren't both. The US game when there is one, else the European one."""
-    cands = _cemu_game_candidates(root) if cands is None else cands
-    v = CHACHA_UPDATE_VERSION
+def find_chacha_game(root, cands=None, kind=None):
+    """What this Cha-Cha should play, from what this bundle's Cemu knows, as (sources, base
+    found, update version found or None, region "us"/"eu"/"jp" or None). sources = [a .wua
+    holding the game and its update (v32; Cha-Cha JP: v96)] or [game folder, update folder],
+    or [] when there aren't both. Cha-Cha: the US game when there is one, else the European
+    one; Cha-Cha JP: the Japanese game."""
+    kind = kind or CHACHA
+    games = kind.games
+    if cands is None:
+        cands = _cemu_game_candidates(root, tuple(g[8:] for g, _ in games.values()))
+    v = kind.update_version
     wua = {}
-    found = {r: [None, None, None] for r in CHACHA_GAMES}      # base, v32 update, update version
+    found = {r: [None, None, None] for r in games}      # base, update, update version
     for c in cands:
         if str(c).lower().endswith(".wua"):
             names = wua_titles(c)
-            for r, (game, upd) in CHACHA_GAMES.items():
+            for r, (game, upd) in games.items():
                 if r not in wua and f"{game}_v0" in names and f"{upd}_v{v}" in names:
                     wua[r] = c
             continue
         tid, ver = meta_title(c)           # an update's meta.xml has the game's id, version > 0
-        for r, ids in CHACHA_GAMES.items():
+        for r, ids in games.items():
             if tid not in ids:
                 continue
             f = found[r]
@@ -1461,15 +1523,15 @@ def find_chacha_game(root, cands=None):
                 f[2] = ver
                 if ver == v:
                     f[1] = c
-    for r in CHACHA_GAMES:
+    for r in games:
         if r in wua:
             return [wua[r]], True, v, r
         if found[r][0] and found[r][1]:
             return [found[r][0], found[r][1]], True, v, r
-    for r in CHACHA_GAMES:                 # not both: say what was found
+    for r in games:                        # not both: say what was found
         if found[r][0]:
             return [], True, found[r][2], r
-    for r in CHACHA_GAMES:
+    for r in games:
         if found[r][2] is not None:
             return [], False, found[r][2], r
     return [], False, None, None
@@ -1485,22 +1547,23 @@ def chacha_game_lines(text):
     return out
 
 
-def chacha_config_with_games(text, sources):
+def chacha_config_with_games(text, sources, head=CHACHA_CONFIG_HEAD):
     """config.ini text with `sources` as its game lines (Cha-Cha's own layout: the comment,
     the game lines, then the other settings as they were)."""
     keep = [line for line in text.splitlines()
             if line.strip() and not line.lstrip().startswith("#")
             and line.partition("=")[0].strip() != "game"]
-    return (CHACHA_CONFIG_HEAD + "".join(f"game={s}\n" for s in sources)
+    return (head + "".join(f"game={s}\n" for s in sources)
             + "".join(line + "\n" for line in keep))
 
 
-def chacha_has_game(root):
-    """Cha-Cha already knows a game: config.ini game lines, or a "game" folder."""
-    cdir = Path(root) / CHACHA_DIR
+def chacha_has_game(root, kind=None):
+    """This Cha-Cha already knows a game: config.ini game lines, or a "game" folder."""
+    kind = kind or CHACHA
+    cdir = Path(root) / kind.dir
     try:
-        if chacha_game_lines((Path(root) / CHACHA_CONFIG_REL).read_text(encoding="utf-8",
-                                                                         errors="replace")):
+        if chacha_game_lines((Path(root) / kind.config_rel).read_text(encoding="utf-8",
+                                                                       errors="replace")):
             return True
     except OSError:
         pass
@@ -1533,35 +1596,48 @@ def copy_save_once(src, dst):
     return len(files)
 
 
-def install_chacha(root, url, asset_id, progress=None, log=print):
-    """Download CHACHA_ZIP from `url` and unpack it into CHACHA_DIR."""
+def install_chacha(root, url, asset_id, progress=None, log=print, kind=None):
+    """Download this Cha-Cha's zip from `url` and unpack it into its folder."""
+    kind = kind or CHACHA
     tmpdir = Path(tempfile.mkdtemp(prefix="mh3u_chacha_"))
     try:
-        dest = tmpdir / CHACHA_ZIP
+        dest = tmpdir / kind.zip
         download_file(url, dest, progress=progress)
-        return apply_chacha_zip(dest, root, asset_id, log)
+        return apply_chacha_zip(dest, root, asset_id, log, kind)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def setup_chacha(root, log=print):
-    """Cha-Cha's first-time setup, done again only where something is missing: its game
+def setup_chacha(root, log=print, kind=None):
+    """A Cha-Cha's first-time setup, done again only where something is missing: its game
     (from what Cemu knows) and the Cemu save copied over once. Before the event quests:
     they go into the save's quest packs."""
+    kind = kind or CHACHA
     root = Path(root)
     region = None
-    if not chacha_has_game(root):
-        sources, base, upd, region = find_chacha_game(root)
+    if not chacha_has_game(root, kind):
+        sources, base, upd, region = find_chacha_game(root, kind=kind)
         if sources:
-            cfg = root / CHACHA_CONFIG_REL
+            cfg = root / kind.config_rel
             try:
                 old = cfg.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 old = ""
             cfg.parent.mkdir(parents=True, exist_ok=True)
-            cfg.write_text(chacha_config_with_games(old, [str(s) for s in sources]),
-                           encoding="utf-8")
+            cfg.write_text(chacha_config_with_games(old, [str(s) for s in sources],
+                                                    kind.config_head), encoding="utf-8")
             log(T("[Cha-Cha] Using your game from Cemu: {path}", path=sources[0]))
+        elif kind is CHACHA_JP and base and upd is None:
+            log(T("[Cha-Cha] Found your Japanese game but not its v96 update. Install the update "
+                  "in Cemu, or put the game and update folders (or a .wua) in the {folder} "
+                  "folder.", folder=str(Path(kind.dir) / "game")))
+        elif kind is CHACHA_JP and base:
+            log(T("[Cha-Cha] Your Japanese game's update is version {v}; Cha-Cha JP needs v96.",
+                  v=upd))
+        elif kind is CHACHA_JP:
+            log(T("[Cha-Cha] Cha-Cha JP plays the Japanese game (3G HD Ver., with update v96). "
+                  "Put your dump (a .wua, or the game and update folders) in the {folder} "
+                  "folder.", folder=str(Path(kind.dir) / "game")))
         elif base and upd is None:
             log(T("[Cha-Cha] Found your game but not its v32 update. Install the update in "
                   "Cemu, or put the game and update folders (or a .wua) in the {folder} "
@@ -1573,13 +1649,14 @@ def setup_chacha(root, log=print):
                   "your dump (a .wua, or the game and update folders) in the {folder} folder.",
                   folder=str(Path(CHACHA_DIR) / "game")))
     # the save of the game found (the other region's when that one has none): Cha-Cha
-    # plays both on the US code, so either save works
-    saves = ([CEMU_EU_SAVE_REL, CEMU_US_SAVE_REL] if region == "eu"
-             else [CEMU_US_SAVE_REL, CEMU_EU_SAVE_REL])
+    # plays both on the US code, so either save works. Cha-Cha JP: the Japanese game's.
+    saves = list(kind.cemu_saves)
+    if region == "eu":
+        saves.reverse()
     n, used = 0, saves[0]
     try:
         for used in saves:
-            n = copy_save_once(root / used, root / CHACHA_SAVE_REL)
+            n = copy_save_once(root / used, root / kind.save_rel)
             if n:
                 break
     except OSError as e:
@@ -1590,32 +1667,33 @@ def setup_chacha(root, log=print):
               "progress in one doesn't show in the other."))
         log(T("[Cha-Cha] To carry progress over later: close Cemu and Cha-Cha, back up the "
               "folder you copy to, then copy all the save files (the ones with no extension) "
-              "between {cemu} and {chacha}.", cemu=used, chacha=CHACHA_SAVE_REL))
+              "between {cemu} and {chacha}.", cemu=used, chacha=kind.save_rel))
 
 
-def run_chacha_flow(root, host_ip, launch=True, log=print, host_label=None):
-    """The Join flow for Cha-Cha: setup_chacha, the server address, then start Cha-Cha.
-    Cha-Cha makes its own online id (data/mh3u_account.txt). Returns True on success."""
+def run_chacha_flow(root, host_ip, launch=True, log=print, host_label=None, kind=None):
+    """The Join flow for a Cha-Cha: setup_chacha, the server address, then start it. Cha-Cha
+    makes its own online id (data/mh3u_account.txt). Returns True on success."""
+    kind = kind or CHACHA
     root = Path(root)
-    if not chacha_installed(root):
+    if not chacha_installed(root, kind):
         log(T("[Cha-Cha] Cha-Cha isn't installed yet."))
         return False
-    setup_chacha(root, log)
+    setup_chacha(root, log, kind)
     ip = (host_ip or "").strip()
     if ip and ip != PLACEHOLDER:
-        write_host_ip(root / CHACHA_SRVFILE_REL, ip)
+        write_host_ip(root / kind.srvfile_rel, ip)
         log(T("[MH3U Online] Saved host = {host}", host=host_label or ip))
     else:
         log(T("[MH3U Online] WARNING: no host IP set — enter the host's IP and Save first."))
     if not launch or os.environ.get("MH3U_NOLAUNCH") == "1":
         log(T("[MH3U Online] (launch suppressed)"))
         return True
-    if is_running(CHACHA_EXE):
+    if is_running(kind.exe):
         log(T("[Cha-Cha] Cha-Cha is already open."))
         return True
     log(T("[Cha-Cha] Starting Cha-Cha..."))
     try:
-        subprocess.Popen([str(root / CHACHA_DIR / CHACHA_EXE)], cwd=str(root / CHACHA_DIR))
+        subprocess.Popen([str(root / kind.dir / kind.exe)], cwd=str(root / kind.dir))
     except OSError as e:
         log(T("[Cha-Cha] ERROR starting Cha-Cha: {err}", err=e))
         return False
@@ -2068,6 +2146,16 @@ def support_report(root, launcher_text="", host_text="", head=40, tail=300):
         out.append(f"Cha-Cha: {ver} | plays with: {js.get('game', 'cemu')} | game "
                    f"{'set' if chacha_has_game(root) else 'NOT set'} | server "
                    f"{read_host_ip(root / CHACHA_SRVFILE_REL) or 'none'}")
+    if chacha_installed(root, CHACHA_JP):
+        try:
+            info = (root / CHACHA_JP_DIR / "BUILDINFO.txt").read_text(encoding="utf-8-sig",
+                                                                       errors="replace")
+            ver = re.search(r"^Version:\s*(.+)$", info, re.M).group(1).strip()
+        except (OSError, AttributeError):
+            ver = "?"
+        out.append(f"Cha-Cha JP: {ver} | game "
+                   f"{'set' if chacha_has_game(root, CHACHA_JP) else 'NOT set'} | server "
+                   f"{read_host_ip(root / CHACHA_JP.srvfile_rel) or 'none'}")
     try:
         qdir = find_west_game(root)
     except Exception:
@@ -2497,6 +2585,17 @@ def _selftest():
         check((qd / JP_EVENT_LIST).read_bytes() == quest_list_xfs([20350])
               and (qd / "q_20350.quest").is_file(),
               "a bundle with no US/EU save still gets the JP event quests")
+        (jroot / CHACHA_JP_DIR).mkdir()
+        (jroot / CHACHA_JP_DIR / CHACHA_JP_EXE).write_bytes(b"jp exe")
+        globals()["is_running"] = lambda exe: exe == CEMU_EXE   # Cemu open: its pack waits
+        try:
+            install_event_quests(jroot, log=lambda s: None, fetch=False)
+        finally:
+            globals()["is_running"] = running
+        cq = jroot / CHACHA_JP.quest_rel
+        check((cq / JP_EVENT_LIST).read_bytes() == quest_list_xfs([20350])
+              and (cq / "q_20350.quest").read_bytes() == jp_quest_record(jrec),
+              "Cha-Cha JP gets them in its data folder's content layer (Cemu open or not)")
 
         print("== Capcom's event quests from the player's game ==")
         def dummy_rec(no):
@@ -2896,6 +2995,76 @@ def _selftest():
         rep = support_report(cr)
         check("Cha-Cha: ? | plays with: cemu | game set | server 26.x.x.x" in rep
               and "cha-cha line 1" in rep, "report: Cha-Cha's setup and log")
+
+        print("== Cha-Cha JP ==")
+        jr = tmp / "jp_root"
+        jzip = tmp / CHACHA_JP_ZIP
+        jtop = "Cha-Cha-JP-0.1.0-windows-x64/"
+        with zipfile.ZipFile(jzip, "w") as zf:
+            zf.writestr(jtop + CHACHA_JP_EXE, b"jp exe")
+            zf.writestr(jtop + "portable.txt", "portable")
+            zf.writestr(jtop + "data/mh3u_server.txt", "163.0.0.1\n")
+        check(not chacha_installed(jr, CHACHA_JP), "Cha-Cha JP not installed yet")
+        check(apply_chacha_zip(jzip, jr, "sha256:jjj", log=lambda s: None, kind=CHACHA_JP) == 3
+              and chacha_installed(jr, CHACHA_JP) and not chacha_installed(jr)
+              and read_chacha_asset(jr, CHACHA_JP) == "sha256:jjj" and read_chacha_asset(jr) == ""
+              and (jr / CHACHA_JP.srvfile_rel).read_text() == "163.0.0.1\n",
+              "Cha-Cha JP unpacked into ChaChaJP/, apart from Cha-Cha")
+        chacha_zip(b"us exe")
+        try:
+            apply_chacha_zip(zpath, jr, "sha256:us", log=lambda s: None, kind=CHACHA_JP)
+            check(False, "a Cha-Cha (US) zip isn't taken for Cha-Cha JP")
+        except ValueError:
+            check(read_chacha_asset(jr, CHACHA_JP) == "sha256:jjj",
+                  "a Cha-Cha (US) zip isn't taken for Cha-Cha JP")
+        check(chacha_update_needed(jr, {CHACHA_JP_ZIP: "sha256:kkk"}, CHACHA_JP)
+              and not chacha_update_needed(jr, {CHACHA_JP_ZIP: "sha256:jjj"}, CHACHA_JP)
+              and not chacha_update_needed(jr, {CHACHA_ZIP: "sha256:kkk"}, CHACHA_JP)
+              and not chacha_update_needed(jr, {CHACHA_JP_ZIP: "sha256:kkk"}),
+              "Cha-Cha JP updates from its own release asset")
+        jg = tmp / "jp_games"
+        meta(jg / "MH3G [Game]", "0005000010104D00", 0)
+        meta(jg / "MH3G [Update]", "0005000E10104D00", 96)
+        jcands = [jg / "MH3G [Game]", jg / "MH3G [Update]"]
+        check(find_chacha_game(jr, jcands + cands, kind=CHACHA_JP) == (jcands, True, 96, "jp")
+              and find_chacha_game(jr, jcands + cands)[0] == cands,
+              "Cha-Cha JP: the Japanese game + v96 (Cha-Cha still takes the US one)")
+        jwua = tmp / "games2" / "MH3G.wua"
+        wua(jwua, ["0005000010104D00_v0", "0005000E10104D00_v96"])
+        check(find_chacha_game(jr, [wpath, jwua], kind=CHACHA_JP) == ([jwua], True, 96, "jp"),
+              "Cha-Cha JP: a Japanese .wua")
+        jr2 = tmp / "jp_root2"
+        meta(jr2 / "portable" / "mlc01" / "usr" / "title" / "00050000" / "10104d00",
+             "0005000010104d00", 0)
+        lines = []
+        setup_chacha(jr2, log=lines.append, kind=CHACHA_JP)
+        check(not chacha_has_game(jr2, CHACHA_JP) and any("v96" in line for line in lines),
+              "Cha-Cha JP: a Japanese game without its v96 update is named")
+        mlc = jr / "portable" / "mlc01" / "usr" / "title"
+        meta(mlc / "00050000" / "10104d00", "0005000010104d00", 0)
+        meta(mlc / "0005000e" / "10104d00", "0005000e10104d00", 96)
+        for rel, tag in ((CEMU_JP_SAVE_REL, b"jp "), (CEMU_US_SAVE_REL, b"us ")):
+            (jr / rel).mkdir(parents=True)
+            for n in ("system", "user1"):
+                (jr / rel / n).write_bytes(tag + n.encode())
+        os.environ["MH3U_NOLAUNCH"] = "1"
+        try:
+            check(run_chacha_flow(jr, "26.8.8.8", log=lambda s: None, kind=CHACHA_JP),
+                  "Cha-Cha JP join flow")
+        finally:
+            os.environ.pop("MH3U_NOLAUNCH", None)
+        jcfg = (jr / CHACHA_JP.config_rel).read_text(encoding="utf-8")
+        check(jcfg.startswith(CHACHA_JP_CONFIG_HEAD)
+              and chacha_game_lines(jcfg) == [str(mlc / "00050000" / "10104d00"),
+                                              str(mlc / "0005000e" / "10104d00")]
+              and (jr / CHACHA_JP.save_rel / "user1").read_bytes() == b"jp user1"
+              and (jr / CHACHA_JP.srvfile_rel).read_text() == "26.8.8.8\n"
+              and not (jr / CHACHA_SAVE_REL).exists(),
+              "Cha-Cha JP join: the Japanese game from Cemu's titles, its Cemu save, the server")
+        check(is_protected_path(os.path.join(CHACHA_JP.data_rel, "save", "80000001", "user1")),
+              "Cha-Cha JP's data is protected from bundle updates")
+        rep = support_report(jr)
+        check("Cha-Cha JP: ? | game set | server 26.x.x.x" in rep, "report: Cha-Cha JP's setup")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3079,12 +3248,16 @@ def _run_gui(smoke=False, carry=None):
                            "are never changed)")).pack(anchor="w", pady=(6, 0))
     game_row = ttk.Frame(join)
     game_row.pack(anchor="w", pady=(6, 0))
-    ttk.Label(game_row, text=T("Play with:")).pack(side="left")
-    game_var = tk.StringVar(value="chacha" if jsettings.get("game") == "chacha" else "cemu")
+    ttk.Label(game_row, text=T("Play with:")).grid(row=0, column=0, sticky="w")
+    game_var = tk.StringVar(value=jsettings.get("game") if jsettings.get("game") in CHACHA_KINDS
+                            else "cemu")
     ttk.Radiobutton(game_row, text="Cemu", variable=game_var,
-                    value="cemu").pack(side="left", padx=(6, 0))
+                    value="cemu").grid(row=0, column=1, sticky="w", padx=(6, 0))
     ttk.Radiobutton(game_row, text=T("Cha-Cha (native PC version, US or EU game)"),
-                    variable=game_var, value="chacha").pack(side="left", padx=(6, 0))
+                    variable=game_var, value="chacha").grid(row=0, column=2, sticky="w", padx=(6, 0))
+    ttk.Radiobutton(game_row, text=T("Cha-Cha (native PC version, Japanese game)"),     # under it
+                    variable=game_var, value="chacha_jp").grid(row=1, column=2, sticky="w",
+                                                               padx=(6, 0))
     join_btns = ttk.Frame(join)
     join_btns.pack(anchor="w", pady=10)
     join_play = ttk.Button(join_btns, text=T("Save + Play"))
@@ -3211,22 +3384,24 @@ def _run_gui(smoke=False, carry=None):
 
     join_logs.configure(command=do_logs)
 
-    def get_chacha(log):
-        """Download and unpack Cha-Cha from the latest release. True when it's in place."""
+    def get_chacha(log, kind=CHACHA):
+        """Download and unpack a Cha-Cha from the latest release. True when it's in place."""
         assets, ids = state["assets"], state["asset_ids"]
-        test_url = os.environ.get("MH3U_CHACHA_ZIP_URL", "").strip()     # testing: another zip
+        test_url = os.environ.get("MH3U_CHACHA_JP_ZIP_URL" if kind is CHACHA_JP       # testing:
+                                  else "MH3U_CHACHA_ZIP_URL", "").strip()            # another zip
         if test_url:
-            assets, ids = {CHACHA_ZIP: test_url}, {CHACHA_ZIP: "test:" + test_url}
-        if CHACHA_ZIP not in assets:
+            assets, ids = {kind.zip: test_url}, {kind.zip: "test:" + test_url}
+        if kind.zip not in assets:
             try:
                 raw = fetch_latest_release_raw()
                 assets, ids = parse_latest_release(raw)[1], release_asset_ids(raw)
             except Exception as e:
                 log(T("[Cha-Cha] Couldn't reach GitHub to download Cha-Cha ({err}).", err=e))
                 return False
-        url = assets.get(CHACHA_ZIP)
+        url = assets.get(kind.zip)
         if not url:
-            log(T("[Cha-Cha] The current release doesn't include Cha-Cha yet."))
+            log(T("[Cha-Cha] The current release doesn't include Cha-Cha JP yet.")
+                if kind is CHACHA_JP else T("[Cha-Cha] The current release doesn't include Cha-Cha yet."))
             return False
         log(T("[Cha-Cha] Downloading Cha-Cha (about 30 MB)..."))
         marks = set()
@@ -3237,12 +3412,13 @@ def _run_gui(smoke=False, carry=None):
                 marks.add(q)
                 log(f"  {q * 25}%")
         try:
-            n = install_chacha(ROOT_DIR, url, ids.get(CHACHA_ZIP, ""), progress=prog, log=log)
+            n = install_chacha(ROOT_DIR, url, ids.get(kind.zip, ""), progress=prog, log=log,
+                               kind=kind)
         except Exception as e:
             log(T("[Cha-Cha] Download failed ({err}).", err=e))
             return False
         log(T("[Cha-Cha] Installed Cha-Cha ({n} files) in the {folder} folder. Its source "
-              "code: {url}", n=n, folder=CHACHA_DIR, url=CHACHA_SOURCE))
+              "code: {url}", n=n, folder=kind.dir, url=CHACHA_SOURCE))
         return True
 
     def do_join():
@@ -3269,17 +3445,19 @@ def _run_gui(smoke=False, carry=None):
                     write_launcher_settings(settings_path, settings)
                 except OSError:
                     pass
-                if game == "chacha":
-                    if not chacha_installed(ROOT_DIR) and not get_chacha(log):
+                kind = CHACHA_KINDS.get(game)
+                if kind:
+                    if not chacha_installed(ROOT_DIR, kind) and not get_chacha(log, kind):
                         return
-                    setup_chacha(ROOT_DIR, log)        # the save first: event quests go into it
+                    setup_chacha(ROOT_DIR, log, kind)  # the save first: event quests go into it
                 if events_var.get():
                     try:
                         install_event_quests(ROOT_DIR, log=log)
                     except Exception as e:          # never let this block playing
                         log(T("[Events] Skipped the event quests ({err}).", err=e))
-                if game == "chacha":
-                    run_chacha_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label)
+                if kind:
+                    run_chacha_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label,
+                                    kind=kind)
                 else:
                     run_join_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label)
             finally:
@@ -3590,12 +3768,13 @@ def _run_gui(smoke=False, carry=None):
                     d = apply_update_zip(dest, ROOT_DIR,
                                          log=lambda s: app.after(0, jlog, s))
                     deferred = deferred or d
-                # Cha-Cha, when it's installed and the release has another build of it
+                # each Cha-Cha that's installed and has another build in the release
                 ids = state["asset_ids"]
-                if assets.get(CHACHA_ZIP) and chacha_update_needed(ROOT_DIR, ids):
-                    app.after(0, jlog, T("[Cha-Cha] Updating Cha-Cha..."))
-                    install_chacha(ROOT_DIR, assets[CHACHA_ZIP], ids[CHACHA_ZIP], progress=prog,
-                                   log=lambda s: app.after(0, jlog, s))
+                for kind in CHACHA_KINDS.values():
+                    if assets.get(kind.zip) and chacha_update_needed(ROOT_DIR, ids, kind):
+                        app.after(0, jlog, T("[Cha-Cha] Updating Cha-Cha..."))
+                        install_chacha(ROOT_DIR, assets[kind.zip], ids[kind.zip], progress=prog,
+                                       log=lambda s: app.after(0, jlog, s), kind=kind)
                 # rewrite version LAST
                 if state["bundle_newer"]:
                     write_version(ROOT_DIR, state["remote_tag"])
@@ -3637,7 +3816,7 @@ def _run_gui(smoke=False, carry=None):
         state["assets"] = assets
         state["asset_ids"] = ids
         newer = is_newer(tag, local_ver)
-        chacha = chacha_update_needed(ROOT_DIR, ids)
+        chacha = any(chacha_update_needed(ROOT_DIR, ids, k) for k in CHACHA_KINDS.values())
         state.update(bundle_newer=newer, chacha_newer=chacha, update_available=newer or chacha)
 
         def show():

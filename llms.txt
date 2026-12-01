@@ -139,10 +139,10 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
   (AccountId, password cache, PID) and Network Service = Nintendo in `settings.xml`.
 - **Launcher** (`dist/launcher/launcher.py`, standard library only, built into `MH3U_Online.exe` with PyInstaller):
   Join (official servers from `servers.json`, resolved at every launch; a friend's address; Test connection = a NAT
-  check on UDP 10025; event quests; Copy my logs; Play with Cemu or Cha-Cha), Host (`server.exe` with
+  check on UDP 10025; event quests; Copy my logs; Play with Cemu, Cha-Cha or Cha-Cha JP), Host (`server.exe` with
   `MH3U_ADVERTISE`, relay checkbox = `MH3U_RELAY=force` + `MH3U_RELAY_ALL=1`), self-updater from GitHub releases
-  (never touches saves, the dump, `mh3u_server.txt` or the launcher's settings; also updates Cha-Cha when the release's
-  `MH3U_ChaCha.zip` changes), six languages (`launcher_i18n.py`). Self-test:
+  (never touches saves, the dump, `mh3u_server.txt` or the launcher's settings; also updates Cha-Cha and Cha-Cha JP when
+  the release's `MH3U_ChaCha.zip` / `MH3U_ChaCha_JP.zip` changes), six languages (`launcher_i18n.py`). Self-test:
   `python dist/launcher/launcher.py --selftest`.
 - **Wii U plugin** (`wiiu_plugin/`, Aroma WUPS): on a console the token fetch is HTTPS with a pinned Nintendo
   certificate, so the plugin replaces `nn::act::AcquireNexServiceToken` itself. Config menu L + DPAD-Down + Minus;
@@ -153,6 +153,11 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
   European v32 game too: its game files are the US ones, and its data sections are turned into the US ones at load
   (`runtime/boot/eu_image.cpp`, checked against the US SHA-1s). The launcher installs it from the release asset
   `MH3U_ChaCha.zip` into `ChaCha\` next to it, points it at the game Cemu knows and copies the Cemu save once.
+  **Cha-Cha JP** is a second build of the same source from the Japanese executable (3G HD Ver., update v96; CMake
+  `-DMH3U_JP=ON`, `config/jp`): `Cha-Cha-JP.exe`, asset `MH3U_ChaCha_JP.zip`, folder `ChaChaJP\` (non-portable:
+  `%APPDATA%\Cha-Cha-JP`). It reports region JPN (the server's JP hall copies), reads Western hosts' quest records in
+  the JP layout, and loads the revival event quests from `data/mods/content/nativeCafe/quest/` (`revival.list` +
+  `q_NNNNN.quest`, written by the launcher as for the Cemu event quest fix pack).
 - **Linux / Steam Deck and Android:** community builds by jM5557 (AppImage of the Cemu fork with its own launcher;
   [Cemu-Android-MH3U-Revival](https://github.com/jM5557/Cemu-Android-MH3U-Revival)).
 

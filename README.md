@@ -44,7 +44,9 @@ One plugin for [Aroma](https://wiiu.hacks.guide/), and the server's address type
 [Cha-Cha](https://github.com/BoyClinton/Cha-Cha) is a native PC port of MH3U.
 **[Cha-Cha MH3U Revival](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival/releases)** is Cha-Cha with online
 play added, set up for the official server. Windows, US or European version with update v32. The launcher can install
-it and keep it up to date: pick **Cha-Cha** under *Play with* on the Join tab.
+it and keep it up to date: pick **Cha-Cha** under *Play with* on the Join tab. The Japanese version (3G HD Ver., update
+v96) has its own build, **Cha-Cha JP**: pick **Cha-Cha (native PC version, Japanese game)**. It plays online with the US
+and European games.
 
 ### Linux, Steam Deck, Android
 

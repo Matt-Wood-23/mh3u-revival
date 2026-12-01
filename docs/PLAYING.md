@@ -146,7 +146,8 @@ trying the experimental ones.
 ## Cha-Cha (native PC port)
 
 [Cha-Cha MH3U Revival](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival/releases) is the Cha-Cha PC port with
-online play, no emulator needed. Windows, US or European version with update v32 (not the Japanese one).
+online play, no emulator needed. Windows, US or European version with update v32. The Japanese version has its own
+build, Cha-Cha JP (below).
 
 **With the launcher:** on the Join tab, pick **Cha-Cha** under *Play with*, then **Save + Play**. The first time, the
 launcher downloads Cha-Cha into the `ChaCha` folder next to it, points it at the game your Cemu already knows (the US
@@ -172,7 +173,25 @@ To carry progress over by hand:
    - Cha-Cha: `ChaCha\data\save\80000001\`
 
 Copy the whole set, never single files. Cha-Cha takes US and European saves; copy a save back to Cemu only into the
-version it came from. Japanese saves don't work.
+version it came from. Japanese saves go to Cha-Cha JP.
+
+### Cha-Cha JP (the Japanese game)
+
+Cha-Cha JP is the same port built from the Japanese game, **Monster Hunter 3 (tri-) G HD Ver.** with update v96. It plays
+online with the US and European games: same halls, rooms and event quests (a Western host's quest shows in English).
+
+**With the launcher:** on the Join tab, pick **Cha-Cha (native PC version, Japanese game)** under *Play with*, then
+**Save + Play**. The first time, the launcher downloads Cha-Cha JP into the `ChaChaJP` folder next to it, points it at
+the Japanese game your Cemu knows, and copies its Cemu save over once. The official event quests go into
+`ChaChaJP\data\mods\content\nativeCafe\quest\`, and they show in the Tavern's Event Quests. **Update now** keeps it up
+to date too.
+
+**On its own:** download the `Cha-Cha-JP-...-windows-x64.zip` from the
+[Cha-Cha MH3U Revival releases](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival/releases), add your game as its
+README.txt says, and run `Cha-Cha-JP.exe`.
+
+Its save is `ChaChaJP\data\save\80000001\`; the Cemu one is
+`portable\mlc01\usr\save\00050000\10104d00\user\80000001\`. Carry progress over the same way as for Cha-Cha above.
 
 ## Linux / Steam Deck (experimental)
 

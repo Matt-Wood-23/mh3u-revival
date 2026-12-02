@@ -11,7 +11,8 @@ console running [Aroma](https://wiiu.hacks.guide/) and one plugin file.
 ## Which server
 
 - **The official server** works from a console as it is: nothing to set up beyond typing its address in (step 3).
-  The address is the `host` in [servers.json](../servers.json).
+  The address is the `host` in [servers.json](../servers.json). Leave the port at **1223**: the `status_port`
+  (8080) next to it is the server's status page, not the game.
 - **A friend's server:** a Wii U can't use a VPN app, so the friend has to host on their **public IP** with port
   forwarding: [HOSTING.md](HOSTING.md#your-public-ip-port-forwarding). Only the person running the server forwards
   anything; other players, consoles included, don't.
@@ -52,7 +53,7 @@ ports to open and the catch for your own console.
    |---|---|
    | **Connect to MH3U Revival** | Leave **on**. Turn it off to use Pretendo or another network instead (see below) |
    | **Server IP address** | **A** to edit, **left/right** between the four numbers, **up/down** to change one (hold to scroll), **A** to confirm |
-   | **Server port** | Leave at **1223** unless your host says otherwise. Same controls as the IP row: **A**, **left/right** to pick a digit, **up/down** (hold to scroll), **A** to confirm, **B** to cancel |
+   | **Server port** | Leave at **1223** unless your host says otherwise (not 8080: that is the status page). Same controls as the IP row: **A**, **left/right** to pick a digit, **up/down** (hold to scroll), **A** to confirm, **B** to cancel |
 
    Press **B** to close. Everything below those rows is read-only status.
 
@@ -122,7 +123,8 @@ it is loaded and only the notifications are missing.
 **`106-0502` on entering Network Mode.**
 Transport failure — the console reached nothing. The address is wrong, the host's server
 isn't running, or their port forwarding isn't set up. Check the `In use:` row matches what
-the host gave you.
+the host gave you. For the official server it should read the `host` from
+[servers.json](../servers.json) followed by `:1223`; a port of `8080` gives exactly this error.
 
 **`106-0612`.**
 You reached the server, but connecting to the other player in the room failed. Two known

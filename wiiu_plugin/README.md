@@ -228,10 +228,6 @@ The toolchain images are pinned in the `Dockerfile`
 
 ## Known caveats
 
-- **Region.** The server-id gate is region-agnostic, so US/EU/JP all redirect. However
-  the PRUDP access key in the server's `config.py` was only ever verified against US.
-  If a EU/JP console reaches the server but its SYN signature is rejected, that
-  region's access key differs and must be added server-side.
 - **NNID.** The console should be signed into an NNID — the game reads its PID from the
   account. That PID lands inside the server's auto-provisioning range, so no server
   change is needed.
@@ -251,6 +247,9 @@ The toolchain images are pinned in the `Dockerfile`
   `result=True` once relayed — so the relay was doing real work, not riding a
   connection that would have formed anyway. Server side: `MH3U_RELAY=force
   MH3U_RELAY_PROBES=host`.
+
+  **Official server (2026-12-02):** a Wii U joined a room with three Cemu players
+  and finished a hunt.
 
 - **`AcquireIndependentServiceToken` is never called.** Three sessions on a real EU
   console produced zero `[indep]` lines while the NEX hook fired normally, so v0.3.0

@@ -3,8 +3,10 @@
 You can play online from an actual Wii U, in the same halls and rooms as Cemu and Cha-Cha players. You need a
 console running [Aroma](https://wiiu.hacks.guide/) and one plugin file.
 
-> **Experimental.** It works (two real consoles and a PC have hunted together over the internet), but expect rough
-> edges.
+> **Tested on the official server:** a Wii U has hunted there in a full room of four with Cemu players. Consoles and
+> PCs have also played together on self-hosted servers over the internet. The one thing a console can't do yet is
+> join an event quest posted on the other version of the game (Japanese vs US/European): see
+> [PLAYING.md](PLAYING.md#event-quests).
 
 ---
 
@@ -30,7 +32,8 @@ ports to open and the catch for your own console.
 - Your own copy of **Monster Hunter 3 Ultimate** (US, EU or JP all work)
 - The console signed in to an **NNID** — the game reads its player ID from the account.
   It does not need to be online or valid any more; the account just has to exist
-- `mh3u_revival.wps` from the [Releases](https://github.com/Matt-Wood-23/mh3u-revival/releases) page
+- The plugin, **[mh3u_revival.wps](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest/download/mh3u_revival.wps)**
+  (direct download from the [latest release](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest))
 - The server's **IP address**, from whoever is hosting
 
 ---

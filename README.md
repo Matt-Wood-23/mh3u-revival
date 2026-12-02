@@ -36,8 +36,10 @@ extras: **[docs/PLAYING.md](docs/PLAYING.md)**.
 
 ### Real Wii U
 
-One plugin for [Aroma](https://wiiu.hacks.guide/), and the server's address typed in on the GamePad:
-**[docs/WIIU_CONSOLE.md](docs/WIIU_CONSOLE.md)**.
+One plugin for [Aroma](https://wiiu.hacks.guide/)
+([mh3u_revival.wps](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest/download/mh3u_revival.wps)), and the
+server's address typed in on the GamePad: **[docs/WIIU_CONSOLE.md](docs/WIIU_CONSOLE.md)**. Tested on the official
+server, in rooms with Cemu players.
 
 ### PC, without an emulator: Cha-Cha
 

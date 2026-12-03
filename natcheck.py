@@ -49,14 +49,66 @@ NATCHECK_ENABLED = limits._bool_env("MH3U_NATCHECK", True)
 # the game but intentionally dropped by the real servers, so we drop it too.
 _REPLY_TYPES = (0x65, 0x67)
 
+# Filling in a lost probe (2026-12-03). The game sends its NAT test as ONE burst
+# from a fresh socket: 5x 0x65, 5x 0x66, 5x 0x67 within ~2 ms, and needs an answer
+# to both 0x65 and 0x67 to work out its mapping. Some home routers drop every
+# packet after the first of a burst on a brand-new UDP flow (seen on a Japanese
+# MAP-E / v6plus line and a US cable line, Cemu and Cha-Cha alike): only one 0x65
+# arrives, its answer does get back (the game then reports a real rtt), but the
+# 0x67 never comes, so the game reports natm=0 after a 2.5 s timeout and refuses
+# to create or join a room. nncs1 and nncs2 both resolve to this one server, so
+# the 0x67 answer would carry exactly the endpoint the 0x65 answer did: when only
+# one of the pair arrives from an endpoint, we send the other answer ourselves.
+_FILL_DELAY = 0.1   # a healthy client's second type arrives ~1 ms after the first
+_FILL_MAX = 4096    # endpoints waiting for a fill; past this just answer what arrives
+
 
 def _ip_u32(dotted):
     return struct.unpack(">I", socket.inet_aton(dotted))[0]
 
 
 class _NatCheckProtocol(asyncio.DatagramProtocol):
+    def __init__(self):
+        self.transport = None
+        self._seen = {}          # (host, port) -> probe types seen in this burst
+
     def connection_made(self, transport):
         self.transport = transport
+
+    def _answer(self, type_, addr):
+        host, port = addr[0], addr[1]
+        # Co-located host player: their bundle points at 127.0.0.1, so the
+        # observed source is loopback — useless to a remote peer. Substitute
+        # ADVERTISE (same rule as protocols._build_public). The port is still
+        # right (loopback = no NAT = the game socket's real local port).
+        report = host
+        if config.ADVERTISE_ADDRESS and (host.startswith("127.") or host == "::1"):
+            report = config.ADVERTISE_ADDRESS
+        # word3 in the real reply is the responding server's own address; the
+        # game uses word1(port)+word2(ip) as its discovered public endpoint.
+        server_ip = config.ADVERTISE_ADDRESS or report
+        resp = struct.pack(">IIII", type_, port, _ip_u32(report), _ip_u32(server_ip))
+        self.transport.sendto(resp, addr)
+        return report
+
+    def _note(self, type_, addr):
+        seen = self._seen.get(addr)
+        if seen is not None:
+            seen.add(type_)
+        elif len(self._seen) < _FILL_MAX:
+            self._seen[addr] = {type_}
+            asyncio.get_running_loop().call_later(_FILL_DELAY, self._fill, addr)
+
+    def _fill(self, addr):
+        seen = self._seen.pop(addr, None)
+        if not seen or len(seen) == len(_REPLY_TYPES):
+            return
+        if self.transport is None or self.transport.is_closing():
+            return
+        missing = 0x67 if 0x65 in seen else 0x65
+        self._answer(missing, addr)
+        logger.info("natcheck: %s:%d sent no 0x%x (lost in the client's burst); "
+                    "answered it anyway", addr[0], addr[1], missing)
 
     def datagram_received(self, data, addr):
         host, port = addr[0], addr[1]
@@ -68,18 +120,8 @@ class _NatCheckProtocol(asyncio.DatagramProtocol):
             if type_ == 0x66:
                 return   # real servers silently drop 0x66; mirror that
             if type_ in _REPLY_TYPES:
-                # Co-located host player: their bundle points at 127.0.0.1, so the
-                # observed source is loopback — useless to a remote peer. Substitute
-                # ADVERTISE (same rule as protocols._build_public). The port is still
-                # right (loopback = no NAT = the game socket's real local port).
-                report = host
-                if config.ADVERTISE_ADDRESS and (host.startswith("127.") or host == "::1"):
-                    report = config.ADVERTISE_ADDRESS
-                # word3 in the real reply is the responding server's own address; the
-                # game uses word1(port)+word2(ip) as its discovered public endpoint.
-                server_ip = config.ADVERTISE_ADDRESS or report
-                resp = struct.pack(">IIII", type_, port, _ip_u32(report), _ip_u32(server_ip))
-                self.transport.sendto(resp, addr)
+                report = self._answer(type_, addr)
+                self._note(type_, addr)
                 logger.info("natcheck: type=0x%x %s:%d -> reported endpoint %s:%d",
                             type_, host, port, report, port)
                 return

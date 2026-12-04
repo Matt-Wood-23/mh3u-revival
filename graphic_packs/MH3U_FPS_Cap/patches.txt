@@ -102,6 +102,68 @@ moduleMatches = 0x9D2F15E5
 0x0249AFAC = .uint $alaTurn6
 0x0249AFC8 = .uint $alaTurn7
 
+; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
+; and the other Jhen quests). Its update (0x02359AA4) runs every frame; for each sailing boat it calls the step machine
+; 0x02358624, which (with its movers) speeds up 0.5 a frame, cruises at 20..24 a frame, slows down and turns by
+; 16-bit angles: per frame, never by the frame time -> FPS / 30 times too fast (~4x at 120, 2026-12-03). Fix: a
+; 30 Hz clock in a code cave. The update's entry adds the frame time (cUnit+0x1C, 1/60 s) and sets _boatTick once a
+; 30 FPS frame of time has begun; the step machine returns at once on other frames (nothing reads its result).
+; The gong's step (0x0235707C: its swing angle +0xD48 follows a timer that adds 1.0 a frame, never the frame time) is
+; held the same way. The rest of the update (drawing requests; the dragonator and ballistas already move by the frame
+; time) runs every frame as before: gating the whole update made the boats, gong and dragonator
+; flicker. At 30 every frame ticks: identical to stock. Tested in Cemu US at 30 and 60 (2026-12-03).
+_boatClock = 0x00000000
+0x00000000 = .float 0.0
+0x00000004 = .float 2.0
+0x00000008 = .float 0.0002
+_boatTick = 0x0000000C
+0x0000000C = .int 1
+_boatGate = 0x00000010
+0x00000010 = lis r12, _boatClock@ha
+0x00000014 = addi r12, r12, _boatClock@l
+0x00000018 = lfs f0, 0x1C(r3)
+0x0000001C = lfs f12, 0(r12)
+0x00000020 = fadds f12, f12, f0
+0x00000024 = lfs f13, 8(r12)
+0x00000028 = li r11, 0
+0x0000002C = fcmpu cr0, f12, f13
+0x00000030 = ble _boatNoTick
+0x00000034 = lfs f13, 4(r12)
+0x00000038 = fsubs f12, f12, f13
+0x0000003C = fsubs f11, f13, f13
+0x00000040 = .uint 0xFD8C62EE  ; fsel f12, f12, f11, f12 (clock = min(clock, 0); Cemu's assembler has no fsel)
+0x00000044 = li r11, 1
+_boatNoTick = 0x00000048
+0x00000048 = stfs f12, 0(r12)
+0x0000004C = stw r11, 0xC(r12)
+0x00000050 = mflr r0
+0x00000054 = b _boatBack
+_boatSail = 0x00000058
+0x00000058 = lis r12, _boatTick@ha
+0x0000005C = lwz r12, _boatTick@l(r12)
+0x00000060 = cmpwi r12, 0
+0x00000064 = bne _boatSailGo
+0x00000068 = blr
+_boatSailGo = 0x0000006C
+0x0000006C = mr r11, r1
+0x00000070 = b _boatSailBack
+_boatGong = 0x00000074
+0x00000074 = lis r12, _boatTick@ha
+0x00000078 = lwz r12, _boatTick@l(r12)
+0x0000007C = cmpwi r12, 0
+0x00000080 = bne _boatGongGo
+0x00000084 = blr
+_boatGongGo = 0x00000088
+0x00000088 = mr r11, r1
+0x0000008C = b _boatGongBack
+_boatBack = 0x02359AA8
+_boatSailBack = 0x02358628
+0x02359AA4 = b _boatGate
+0x02358624 = b _boatSail
+_boatGongBack = 0x02357080
+0x0235707C = b _boatGong
+
+
 [MH3U_FpsCap_EU_v13]
 moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 
@@ -206,6 +268,68 @@ moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 0x0249AF24 = .uint $alaTurn6
 0x0249AF40 = .uint $alaTurn7
 
+; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
+; and the other Jhen quests). Its update (0x02359A1C) runs every frame; for each sailing boat it calls the step machine
+; 0x0235859C, which (with its movers) speeds up 0.5 a frame, cruises at 20..24 a frame, slows down and turns by
+; 16-bit angles: per frame, never by the frame time -> FPS / 30 times too fast (~4x at 120, 2026-12-03). Fix: a
+; 30 Hz clock in a code cave. The update's entry adds the frame time (cUnit+0x1C, 1/60 s) and sets _boatTick once a
+; 30 FPS frame of time has begun; the step machine returns at once on other frames (nothing reads its result).
+; The gong's step (0x02356FF4: its swing angle +0xD48 follows a timer that adds 1.0 a frame, never the frame time) is
+; held the same way. The rest of the update (drawing requests; the dragonator and ballistas already move by the frame
+; time) runs every frame as before: gating the whole update made the boats, gong and dragonator
+; flicker. At 30 every frame ticks: identical to stock. Tested in Cemu US at 30 and 60 (2026-12-03).
+_boatClock = 0x00000000
+0x00000000 = .float 0.0
+0x00000004 = .float 2.0
+0x00000008 = .float 0.0002
+_boatTick = 0x0000000C
+0x0000000C = .int 1
+_boatGate = 0x00000010
+0x00000010 = lis r12, _boatClock@ha
+0x00000014 = addi r12, r12, _boatClock@l
+0x00000018 = lfs f0, 0x1C(r3)
+0x0000001C = lfs f12, 0(r12)
+0x00000020 = fadds f12, f12, f0
+0x00000024 = lfs f13, 8(r12)
+0x00000028 = li r11, 0
+0x0000002C = fcmpu cr0, f12, f13
+0x00000030 = ble _boatNoTick
+0x00000034 = lfs f13, 4(r12)
+0x00000038 = fsubs f12, f12, f13
+0x0000003C = fsubs f11, f13, f13
+0x00000040 = .uint 0xFD8C62EE  ; fsel f12, f12, f11, f12 (clock = min(clock, 0); Cemu's assembler has no fsel)
+0x00000044 = li r11, 1
+_boatNoTick = 0x00000048
+0x00000048 = stfs f12, 0(r12)
+0x0000004C = stw r11, 0xC(r12)
+0x00000050 = mflr r0
+0x00000054 = b _boatBack
+_boatSail = 0x00000058
+0x00000058 = lis r12, _boatTick@ha
+0x0000005C = lwz r12, _boatTick@l(r12)
+0x00000060 = cmpwi r12, 0
+0x00000064 = bne _boatSailGo
+0x00000068 = blr
+_boatSailGo = 0x0000006C
+0x0000006C = mr r11, r1
+0x00000070 = b _boatSailBack
+_boatGong = 0x00000074
+0x00000074 = lis r12, _boatTick@ha
+0x00000078 = lwz r12, _boatTick@l(r12)
+0x0000007C = cmpwi r12, 0
+0x00000080 = bne _boatGongGo
+0x00000084 = blr
+_boatGongGo = 0x00000088
+0x00000088 = mr r11, r1
+0x0000008C = b _boatGongBack
+_boatBack = 0x02359A20
+_boatSailBack = 0x023585A0
+0x02359A1C = b _boatGate
+0x0235859C = b _boatSail
+_boatGongBack = 0x02356FF8
+0x02356FF4 = b _boatGong
+
+
 [MH3U_FpsCap_JP_v96]
 moduleMatches = 0x348600A0
 
@@ -309,3 +433,64 @@ moduleMatches = 0x348600A0
 0x0249B484 = .uint $alaTurn5
 0x0249B4A0 = .uint $alaTurn6
 0x0249B4BC = .uint $alaTurn7
+
+; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
+; and the other Jhen quests). Its update (0x02359F98) runs every frame; for each sailing boat it calls the step machine
+; 0x02358B18, which (with its movers) speeds up 0.5 a frame, cruises at 20..24 a frame, slows down and turns by
+; 16-bit angles: per frame, never by the frame time -> FPS / 30 times too fast (~4x at 120, 2026-12-03). Fix: a
+; 30 Hz clock in a code cave. The update's entry adds the frame time (cUnit+0x1C, 1/60 s) and sets _boatTick once a
+; 30 FPS frame of time has begun; the step machine returns at once on other frames (nothing reads its result).
+; The gong's step (0x02357570: its swing angle +0xD48 follows a timer that adds 1.0 a frame, never the frame time) is
+; held the same way. The rest of the update (drawing requests; the dragonator and ballistas already move by the frame
+; time) runs every frame as before: gating the whole update made the boats, gong and dragonator
+; flicker. At 30 every frame ticks: identical to stock. Tested in Cemu US at 30 and 60 (2026-12-03).
+_boatClock = 0x00000000
+0x00000000 = .float 0.0
+0x00000004 = .float 2.0
+0x00000008 = .float 0.0002
+_boatTick = 0x0000000C
+0x0000000C = .int 1
+_boatGate = 0x00000010
+0x00000010 = lis r12, _boatClock@ha
+0x00000014 = addi r12, r12, _boatClock@l
+0x00000018 = lfs f0, 0x1C(r3)
+0x0000001C = lfs f12, 0(r12)
+0x00000020 = fadds f12, f12, f0
+0x00000024 = lfs f13, 8(r12)
+0x00000028 = li r11, 0
+0x0000002C = fcmpu cr0, f12, f13
+0x00000030 = ble _boatNoTick
+0x00000034 = lfs f13, 4(r12)
+0x00000038 = fsubs f12, f12, f13
+0x0000003C = fsubs f11, f13, f13
+0x00000040 = .uint 0xFD8C62EE  ; fsel f12, f12, f11, f12 (clock = min(clock, 0); Cemu's assembler has no fsel)
+0x00000044 = li r11, 1
+_boatNoTick = 0x00000048
+0x00000048 = stfs f12, 0(r12)
+0x0000004C = stw r11, 0xC(r12)
+0x00000050 = mflr r0
+0x00000054 = b _boatBack
+_boatSail = 0x00000058
+0x00000058 = lis r12, _boatTick@ha
+0x0000005C = lwz r12, _boatTick@l(r12)
+0x00000060 = cmpwi r12, 0
+0x00000064 = bne _boatSailGo
+0x00000068 = blr
+_boatSailGo = 0x0000006C
+0x0000006C = mr r11, r1
+0x00000070 = b _boatSailBack
+_boatGong = 0x00000074
+0x00000074 = lis r12, _boatTick@ha
+0x00000078 = lwz r12, _boatTick@l(r12)
+0x0000007C = cmpwi r12, 0
+0x00000080 = bne _boatGongGo
+0x00000084 = blr
+_boatGongGo = 0x00000088
+0x00000088 = mr r11, r1
+0x0000008C = b _boatGongBack
+_boatBack = 0x02359F9C
+_boatSailBack = 0x02358B1C
+0x02359F98 = b _boatGate
+0x02358B18 = b _boatSail
+_boatGongBack = 0x02357574
+0x02357570 = b _boatGong

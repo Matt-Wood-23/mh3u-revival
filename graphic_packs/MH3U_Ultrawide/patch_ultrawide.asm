@@ -169,8 +169,23 @@ b 0x02a72210
 ;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
 ;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
 ;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
+;  - the HP and stamina bars in the status block, 1.5 times as long (_uwSpriteBar; every preset is 21:9 or wider):
+;    their frames (rows at y 25 / 50: a left cap ending at x 180, the body from x 180, an end cap) and fills (y 38 /
+;    60, from x 180). Bodies and fills stretch from x 180, end caps move with the body's end, left caps stay.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
+_uwBarK:
+.float 18.0
+.float 66.0
+.float 145.0
+.float 182.0
+.float 32.0
+.float 46.0
+.float 56.0
+.float 180.0
+.float 1.5 * ($gameWidth * $height) / ($gameHeight * $width)
+.float 0.40625 * ($gameWidth * $height) / ($gameHeight * $width)
+.float (0.5 / 960) * ($gameWidth * $height) / ($gameHeight * $width)
 _uwSpriteK:
 .float 1920.0
 .float 128.0
@@ -196,9 +211,9 @@ fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408601fc ; bne cr1, _uwSpriteOut
+.uint 0x40860294 ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408601dc ; bne cr1, _uwSpriteApply
+.uint 0x40860274 ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -232,16 +247,60 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860110 ; bne cr1, _uwSpriteSide
+.uint 0x408601a8 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
 .uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
 .uint 0x7c806000 ; cmpw cr1, r0, r12
-.uint 0x418600fc ; beq cr1, _uwSpriteSide
+.uint 0x41860194 ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x41860010 ; beq cr1, _uwSpriteAim
-.uint 0x408400f0 ; bge cr1, _uwSpriteSide
+.uint 0x418600a8 ; beq cr1, _uwSpriteAim
+.uint 0x40840188 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteBar
+; the bars (see above): rows y 18..66 (corner 0's y), pieces from x 145 reaching past x 182. A body / fill (starting by
+; x 182, or any piece in a fill row) gets factor 1.5 s and shift + s (0.5 - 180 x 0.5 / 960); an end cap (a frame row
+; piece starting past x 182) keeps factor s, its shift + s x 0.5 / 960 x (its x - 180). f12 / f13 = max / min x.
+_uwSpriteBar:
+lis r12, _uwBarK@ha
+addi r12, r12, _uwBarK@l
+lfs f8, 4(r31)
+lfs f9, 0(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840168 ; blt cr1, _uwSpriteSide
+lfs f9, 4(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x4084015c ; bge cr1, _uwSpriteSide
+lfs f9, 8(r12)
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x41840150 ; blt cr1, _uwSpriteSide
+lfs f9, 12(r12)
+.uint 0xfc8c4800 ; fcmpu cr1, f12, f9
+.uint 0x40850144 ; ble cr1, _uwSpriteSide
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x40850028 ; ble cr1, _uwBarStretch
+lfs f9, 16(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840038 ; blt cr1, _uwBarCap
+lfs f9, 20(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840010 ; blt cr1, _uwBarStretch
+lfs f9, 24(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840020 ; blt cr1, _uwBarCap
+_uwBarStretch:
+lfs f9, 36(r12)
+fadds f10, f10, f9
+lfs f9, 32(r12)
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f9, 40(r12)
+b _uwSpriteSide
+_uwBarCap:
+lfs f9, 28(r12)
+fsubs f8, f13, f9
+lfs f9, 40(r12)
+fmadds f10, f8, f9, f10
 b _uwSpriteSide
 _uwSpriteAim:
 lis r12, _uwSpriteK@ha
@@ -751,8 +810,23 @@ b 0x02a72188
 ;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
 ;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
 ;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
+;  - the HP and stamina bars in the status block, 1.5 times as long (_uwSpriteBar; every preset is 21:9 or wider):
+;    their frames (rows at y 25 / 50: a left cap ending at x 180, the body from x 180, an end cap) and fills (y 38 /
+;    60, from x 180). Bodies and fills stretch from x 180, end caps move with the body's end, left caps stay.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
+_uwBarK:
+.float 18.0
+.float 66.0
+.float 145.0
+.float 182.0
+.float 32.0
+.float 46.0
+.float 56.0
+.float 180.0
+.float 1.5 * ($gameWidth * $height) / ($gameHeight * $width)
+.float 0.40625 * ($gameWidth * $height) / ($gameHeight * $width)
+.float (0.5 / 960) * ($gameWidth * $height) / ($gameHeight * $width)
 _uwSpriteK:
 .float 1920.0
 .float 128.0
@@ -778,9 +852,9 @@ fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408601fc ; bne cr1, _uwSpriteOut
+.uint 0x40860294 ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408601dc ; bne cr1, _uwSpriteApply
+.uint 0x40860274 ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -814,16 +888,60 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860110 ; bne cr1, _uwSpriteSide
+.uint 0x408601a8 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
 .uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
 .uint 0x7c806000 ; cmpw cr1, r0, r12
-.uint 0x418600fc ; beq cr1, _uwSpriteSide
+.uint 0x41860194 ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x41860010 ; beq cr1, _uwSpriteAim
-.uint 0x408400f0 ; bge cr1, _uwSpriteSide
+.uint 0x418600a8 ; beq cr1, _uwSpriteAim
+.uint 0x40840188 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteBar
+; the bars (see above): rows y 18..66 (corner 0's y), pieces from x 145 reaching past x 182. A body / fill (starting by
+; x 182, or any piece in a fill row) gets factor 1.5 s and shift + s (0.5 - 180 x 0.5 / 960); an end cap (a frame row
+; piece starting past x 182) keeps factor s, its shift + s x 0.5 / 960 x (its x - 180). f12 / f13 = max / min x.
+_uwSpriteBar:
+lis r12, _uwBarK@ha
+addi r12, r12, _uwBarK@l
+lfs f8, 4(r31)
+lfs f9, 0(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840168 ; blt cr1, _uwSpriteSide
+lfs f9, 4(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x4084015c ; bge cr1, _uwSpriteSide
+lfs f9, 8(r12)
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x41840150 ; blt cr1, _uwSpriteSide
+lfs f9, 12(r12)
+.uint 0xfc8c4800 ; fcmpu cr1, f12, f9
+.uint 0x40850144 ; ble cr1, _uwSpriteSide
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x40850028 ; ble cr1, _uwBarStretch
+lfs f9, 16(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840038 ; blt cr1, _uwBarCap
+lfs f9, 20(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840010 ; blt cr1, _uwBarStretch
+lfs f9, 24(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840020 ; blt cr1, _uwBarCap
+_uwBarStretch:
+lfs f9, 36(r12)
+fadds f10, f10, f9
+lfs f9, 32(r12)
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f9, 40(r12)
+b _uwSpriteSide
+_uwBarCap:
+lfs f9, 28(r12)
+fsubs f8, f13, f9
+lfs f9, 40(r12)
+fmadds f10, f8, f9, f10
 b _uwSpriteSide
 _uwSpriteAim:
 lis r12, _uwSpriteK@ha
@@ -1333,8 +1451,23 @@ b 0x02a71b48
 ;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
 ;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
 ;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
+;  - the HP and stamina bars in the status block, 1.5 times as long (_uwSpriteBar; every preset is 21:9 or wider):
+;    their frames (rows at y 25 / 50: a left cap ending at x 180, the body from x 180, an end cap) and fills (y 38 /
+;    60, from x 180). Bodies and fills stretch from x 180, end caps move with the body's end, left caps stay.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
+_uwBarK:
+.float 18.0
+.float 66.0
+.float 145.0
+.float 182.0
+.float 32.0
+.float 46.0
+.float 56.0
+.float 180.0
+.float 1.5 * ($gameWidth * $height) / ($gameHeight * $width)
+.float 0.40625 * ($gameWidth * $height) / ($gameHeight * $width)
+.float (0.5 / 960) * ($gameWidth * $height) / ($gameHeight * $width)
 _uwSpriteK:
 .float 1920.0
 .float 128.0
@@ -1360,9 +1493,9 @@ fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408601fc ; bne cr1, _uwSpriteOut
+.uint 0x40860294 ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408601dc ; bne cr1, _uwSpriteApply
+.uint 0x40860274 ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -1396,16 +1529,60 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860110 ; bne cr1, _uwSpriteSide
+.uint 0x408601a8 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
 .uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
 .uint 0x7c806000 ; cmpw cr1, r0, r12
-.uint 0x418600fc ; beq cr1, _uwSpriteSide
+.uint 0x41860194 ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x41860010 ; beq cr1, _uwSpriteAim
-.uint 0x408400f0 ; bge cr1, _uwSpriteSide
+.uint 0x418600a8 ; beq cr1, _uwSpriteAim
+.uint 0x40840188 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteBar
+; the bars (see above): rows y 18..66 (corner 0's y), pieces from x 145 reaching past x 182. A body / fill (starting by
+; x 182, or any piece in a fill row) gets factor 1.5 s and shift + s (0.5 - 180 x 0.5 / 960); an end cap (a frame row
+; piece starting past x 182) keeps factor s, its shift + s x 0.5 / 960 x (its x - 180). f12 / f13 = max / min x.
+_uwSpriteBar:
+lis r12, _uwBarK@ha
+addi r12, r12, _uwBarK@l
+lfs f8, 4(r31)
+lfs f9, 0(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840168 ; blt cr1, _uwSpriteSide
+lfs f9, 4(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x4084015c ; bge cr1, _uwSpriteSide
+lfs f9, 8(r12)
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x41840150 ; blt cr1, _uwSpriteSide
+lfs f9, 12(r12)
+.uint 0xfc8c4800 ; fcmpu cr1, f12, f9
+.uint 0x40850144 ; ble cr1, _uwSpriteSide
+.uint 0xfc8d4800 ; fcmpu cr1, f13, f9
+.uint 0x40850028 ; ble cr1, _uwBarStretch
+lfs f9, 16(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840038 ; blt cr1, _uwBarCap
+lfs f9, 20(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840010 ; blt cr1, _uwBarStretch
+lfs f9, 24(r12)
+.uint 0xfc884800 ; fcmpu cr1, f8, f9
+.uint 0x41840020 ; blt cr1, _uwBarCap
+_uwBarStretch:
+lfs f9, 36(r12)
+fadds f10, f10, f9
+lfs f9, 32(r12)
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f9, 40(r12)
+b _uwSpriteSide
+_uwBarCap:
+lfs f9, 28(r12)
+fsubs f8, f13, f9
+lfs f9, 40(r12)
+fmadds f10, f8, f9, f10
 b _uwSpriteSide
 _uwSpriteAim:
 lis r12, _uwSpriteK@ha

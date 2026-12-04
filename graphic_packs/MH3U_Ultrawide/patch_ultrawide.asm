@@ -164,7 +164,11 @@ b 0x02a72210
 ;    uIDCockpitMain's units have priority 5 or 7 (menus 0x15, others 0 / 0xf). Priority 5 with a negative offset
 ;    x (-70 / -86: clock, bars, sharpness, gauges, bottom-left list) -> left; priority 5 with offset 0 is the
 ;    centred aim overlay (stays). Priority 7 holds the digits by the clock (left) and a gauge at the bottom centre,
-;    so there only pieces whose right end is left of x 760 go left.
+;    so there only pieces whose right end is left of x 760 go left. Offset -86 is the panel at the bottom left that
+;    opens with the field menu (the Moga Hunt Log): its texts belong to uIDCommonFrame, which stays centred with the
+;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
+;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
+;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
 _uwSpriteK:
@@ -178,15 +182,23 @@ _uwSpriteK:
 .float 0.0
 .float 760.0
 .float $hudEdges * (1 - ($gameWidth * $height) / ($gameHeight * $width))
+.float 1.0
+.float 0.0
+.float 0.0
+.float 0.0
+.float 1 - ($gameWidth * $height) / ($gameHeight * $width)
+.float 1 / 960
+.float 959.5
+.float 960.5
 
 _uwSprite:
 fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408600fc ; bne cr1, _uwSpriteOut
+.uint 0x408601fc ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408600dc ; bne cr1, _uwSpriteApply
+.uint 0x408601dc ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -205,6 +217,8 @@ fsubs f0, f12, f13
 fadds f7, f12, f13
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
+lfs f8, 12(r12)
+stfs f8, 40(r12)
 lfs f10, 28(r12)
 lfs f8, 32(r12)
 fsubs f8, f8, f12
@@ -218,12 +232,75 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860018 ; bne cr1, _uwSpriteSide
+.uint 0x40860110 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
+.uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
+.uint 0x7c806000 ; cmpw cr1, r0, r12
+.uint 0x418600fc ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x40840008 ; bge cr1, _uwSpriteSide
+.uint 0x41860010 ; beq cr1, _uwSpriteAim
+.uint 0x408400f0 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteSide
+_uwSpriteAim:
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f0, 48(r12)
+stfs f7, 52(r12)
+lfs f10, 28(r12)
+lfs f9, 56(r12)
+fneg f8, f9
+fneg f0, f12
+.uint 0xfd40522e ; fsel f10, f0, f8, f10
+lfs f0, 0(r12)
+fsubs f0, f13, f0
+.uint 0xfd40526e ; fsel f10, f0, f9, f10
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f12, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmadds f9, f0, f9, f8
+fadds f0, f0, f8
+fdivs f9, f9, f0
+fabs f0, f13
+fsubs f0, f8, f0
+lfs f7, 64(r12)
+fsubs f7, f7, f12
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f9, f8
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f13, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmuls f9, f0, f9
+fsubs f9, f8, f9
+fsubs f0, f8, f0
+fdivs f9, f9, f0
+lfs f7, 0(r12)
+fsubs f0, f12, f7
+fabs f0, f0
+fsubs f0, f8, f0
+lfs f7, 68(r12)
+fsubs f7, f13, f7
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f8, f9
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f0, 48(r12)
+lfs f7, 52(r12)
 _uwSpriteSide:
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
@@ -238,7 +315,7 @@ lfs f8, 28(r12)
 .uint 0xfd07522e ; fsel f8, f7, f8, f10
 .uint 0xfd40522e ; fsel f10, f0, f8, f10
 stfs f10, 24(r12)
-lfs f9, 12(r12)
+lfs f9, 40(r12)
 lfs f8, 16(r12)
 .uint 0xfd074a2e ; fsel f8, f7, f8, f9
 .uint 0xfd004a2e ; fsel f8, f0, f8, f9
@@ -669,7 +746,11 @@ b 0x02a72188
 ;    uIDCockpitMain's units have priority 5 or 7 (menus 0x15, others 0 / 0xf). Priority 5 with a negative offset
 ;    x (-70 / -86: clock, bars, sharpness, gauges, bottom-left list) -> left; priority 5 with offset 0 is the
 ;    centred aim overlay (stays). Priority 7 holds the digits by the clock (left) and a gauge at the bottom centre,
-;    so there only pieces whose right end is left of x 760 go left.
+;    so there only pieces whose right end is left of x 760 go left. Offset -86 is the panel at the bottom left that
+;    opens with the field menu (the Moga Hunt Log): its texts belong to uIDCommonFrame, which stays centred with the
+;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
+;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
+;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
 _uwSpriteK:
@@ -683,15 +764,23 @@ _uwSpriteK:
 .float 0.0
 .float 760.0
 .float $hudEdges * (1 - ($gameWidth * $height) / ($gameHeight * $width))
+.float 1.0
+.float 0.0
+.float 0.0
+.float 0.0
+.float 1 - ($gameWidth * $height) / ($gameHeight * $width)
+.float 1 / 960
+.float 959.5
+.float 960.5
 
 _uwSprite:
 fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408600fc ; bne cr1, _uwSpriteOut
+.uint 0x408601fc ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408600dc ; bne cr1, _uwSpriteApply
+.uint 0x408601dc ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -710,6 +799,8 @@ fsubs f0, f12, f13
 fadds f7, f12, f13
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
+lfs f8, 12(r12)
+stfs f8, 40(r12)
 lfs f10, 28(r12)
 lfs f8, 32(r12)
 fsubs f8, f8, f12
@@ -723,12 +814,75 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860018 ; bne cr1, _uwSpriteSide
+.uint 0x40860110 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
+.uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
+.uint 0x7c806000 ; cmpw cr1, r0, r12
+.uint 0x418600fc ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x40840008 ; bge cr1, _uwSpriteSide
+.uint 0x41860010 ; beq cr1, _uwSpriteAim
+.uint 0x408400f0 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteSide
+_uwSpriteAim:
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f0, 48(r12)
+stfs f7, 52(r12)
+lfs f10, 28(r12)
+lfs f9, 56(r12)
+fneg f8, f9
+fneg f0, f12
+.uint 0xfd40522e ; fsel f10, f0, f8, f10
+lfs f0, 0(r12)
+fsubs f0, f13, f0
+.uint 0xfd40526e ; fsel f10, f0, f9, f10
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f12, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmadds f9, f0, f9, f8
+fadds f0, f0, f8
+fdivs f9, f9, f0
+fabs f0, f13
+fsubs f0, f8, f0
+lfs f7, 64(r12)
+fsubs f7, f7, f12
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f9, f8
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f13, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmuls f9, f0, f9
+fsubs f9, f8, f9
+fsubs f0, f8, f0
+fdivs f9, f9, f0
+lfs f7, 0(r12)
+fsubs f0, f12, f7
+fabs f0, f0
+fsubs f0, f8, f0
+lfs f7, 68(r12)
+fsubs f7, f13, f7
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f8, f9
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f0, 48(r12)
+lfs f7, 52(r12)
 _uwSpriteSide:
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
@@ -743,7 +897,7 @@ lfs f8, 28(r12)
 .uint 0xfd07522e ; fsel f8, f7, f8, f10
 .uint 0xfd40522e ; fsel f10, f0, f8, f10
 stfs f10, 24(r12)
-lfs f9, 12(r12)
+lfs f9, 40(r12)
 lfs f8, 16(r12)
 .uint 0xfd074a2e ; fsel f8, f7, f8, f9
 .uint 0xfd004a2e ; fsel f8, f0, f8, f9
@@ -1174,7 +1328,11 @@ b 0x02a71b48
 ;    uIDCockpitMain's units have priority 5 or 7 (menus 0x15, others 0 / 0xf). Priority 5 with a negative offset
 ;    x (-70 / -86: clock, bars, sharpness, gauges, bottom-left list) -> left; priority 5 with offset 0 is the
 ;    centred aim overlay (stays). Priority 7 holds the digits by the clock (left) and a gauge at the bottom centre,
-;    so there only pieces whose right end is left of x 760 go left.
+;    so there only pieces whose right end is left of x 760 go left. Offset -86 is the panel at the bottom left that
+;    opens with the field menu (the Moga Hunt Log): its texts belong to uIDCommonFrame, which stays centred with the
+;    help box under the menu, so the panel stays centred too (else the frame goes to the edge without its texts).
+;  - the aim overlay (priority 5, offset 0): centred, except the bowgun scope's guide lines, which reach the screen
+;    edges (_uwSpriteAim), and pieces past the 16:9 edges, which stay past the screen's.
 ; Free here: r0, r12, f0, f7-f10, f12, f13 (all reloaded before use; f12 / f13 = the max / min x); cr0 is live, so
 ; the tests use cr1.
 _uwSpriteK:
@@ -1188,15 +1346,23 @@ _uwSpriteK:
 .float 0.0
 .float 760.0
 .float $hudEdges * (1 - ($gameWidth * $height) / ($gameHeight * $width))
+.float 1.0
+.float 0.0
+.float 0.0
+.float 0.0
+.float 1 - ($gameWidth * $height) / ($gameHeight * $width)
+.float 1 / 960
+.float 959.5
+.float 960.5
 
 _uwSprite:
 fsubs f6, f9, f31
 lwz r12, 0x1bc(r27)
 rlwinm r12, r12, 6, 27, 31
 cmpwi cr1, r12, 0
-.uint 0x408600fc ; bne cr1, _uwSpriteOut
+.uint 0x408601fc ; bne cr1, _uwSpriteOut
 cmpwi cr1, r9, 0
-.uint 0x408600dc ; bne cr1, _uwSpriteApply
+.uint 0x408601dc ; bne cr1, _uwSpriteApply
 lfs f0, 0(r31)
 lfs f7, 64(r31)
 lfs f8, 128(r31)
@@ -1215,6 +1381,8 @@ fsubs f0, f12, f13
 fadds f7, f12, f13
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
+lfs f8, 12(r12)
+stfs f8, 40(r12)
 lfs f10, 28(r12)
 lfs f8, 32(r12)
 fsubs f8, f8, f12
@@ -1228,12 +1396,75 @@ cmpwi cr1, r0, 7
 b _uwSpriteSide
 _uwSpriteP5:
 cmpwi cr1, r0, 5
-.uint 0x40860018 ; bne cr1, _uwSpriteSide
+.uint 0x40860110 ; bne cr1, _uwSpriteSide
 lwz r12, 0(r1)
 lwz r0, 0x10(r12)
+.uint 0x3d80c2ac ; lis r12, 0xc2ac (-86.0: the field menu's bottom-left panel, the Moga Hunt Log, stays centred)
+.uint 0x7c806000 ; cmpw cr1, r0, r12
+.uint 0x418600fc ; beq cr1, _uwSpriteSide
 cmpwi cr1, r0, 0
-.uint 0x40840008 ; bge cr1, _uwSpriteSide
+.uint 0x41860010 ; beq cr1, _uwSpriteAim
+.uint 0x408400f0 ; bge cr1, _uwSpriteSide
 fmr f10, f9
+b _uwSpriteSide
+_uwSpriteAim:
+lis r12, _uwSpriteK@ha
+addi r12, r12, _uwSpriteK@l
+stfs f0, 48(r12)
+stfs f7, 52(r12)
+lfs f10, 28(r12)
+lfs f9, 56(r12)
+fneg f8, f9
+fneg f0, f12
+.uint 0xfd40522e ; fsel f10, f0, f8, f10
+lfs f0, 0(r12)
+fsubs f0, f13, f0
+.uint 0xfd40526e ; fsel f10, f0, f9, f10
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f12, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmadds f9, f0, f9, f8
+fadds f0, f0, f8
+fdivs f9, f9, f0
+fabs f0, f13
+fsubs f0, f8, f0
+lfs f7, 64(r12)
+fsubs f7, f7, f12
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f9, f8
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f8, 16(r12)
+lfs f7, 60(r12)
+fmuls f0, f13, f7
+fsubs f0, f0, f8
+lfs f9, 12(r12)
+fmuls f9, f0, f9
+fsubs f9, f8, f9
+fsubs f0, f8, f0
+fdivs f9, f9, f0
+lfs f7, 0(r12)
+fsubs f0, f12, f7
+fabs f0, f0
+fsubs f0, f8, f0
+lfs f7, 68(r12)
+fsubs f7, f13, f7
+fsubs f8, f0, f7
+.uint 0xfc0801ee ; fsel f0, f8, f7, f0
+lfs f8, 16(r12)
+fsubs f7, f8, f9
+.uint 0xfd4051ee ; fsel f10, f0, f7, f10
+lfs f8, 40(r12)
+.uint 0xfd00426e ; fsel f8, f0, f9, f8
+stfs f8, 40(r12)
+lfs f0, 48(r12)
+lfs f7, 52(r12)
 _uwSpriteSide:
 lis r12, _uwSpriteK@ha
 addi r12, r12, _uwSpriteK@l
@@ -1248,7 +1479,7 @@ lfs f8, 28(r12)
 .uint 0xfd07522e ; fsel f8, f7, f8, f10
 .uint 0xfd40522e ; fsel f10, f0, f8, f10
 stfs f10, 24(r12)
-lfs f9, 12(r12)
+lfs f9, 40(r12)
 lfs f8, 16(r12)
 .uint 0xfd074a2e ; fsel f8, f7, f8, f9
 .uint 0xfd004a2e ; fsel f8, f0, f8, f9

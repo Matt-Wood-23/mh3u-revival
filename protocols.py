@@ -158,6 +158,43 @@ async def push_participation_left(gid, leaving_pid, ntype=3007):
             logger.info("  -> NOTIFY-LEFT to pid=%s failed: %s", pid, e)
 
 
+# An old connection from ANOTHER IP that was heard from this recently may be a second live
+# player on the same PID (a collision); its rooms and halls are kept (drop_previous_session).
+LIVE_OTHER_IP_IDLE = 10.0
+
+
+async def drop_previous_session(pid, same_ip, idle):
+    """A player who connects again starts a new online session: the game logs in from the
+    top every time (all 40 reconnects on the official server 2026-12-01..06 reported state 0
+    "Not Login" next, many straight from a room). So the rooms and halls the OLD connection
+    was in are stale, and nothing else removes them: that connection's own logout (and the
+    reaper's) takes the stale path, which leaves pid-keyed state alone.
+
+    Left in place, the player stays a ghost member of the old room. Seen 2026-12-06: a JP
+    Cha-Cha player joined a full room, reconnected, then played in other rooms, and
+    _shout_targets sent all their later chat to the old room, where it showed under their
+    account name ("ChaChaMH3Uxxxx:"; the game labels a sender who isn't in its room with
+    the account) while their own room never got it. Same as a disconnect: leave every room
+    (the rest of the room is told, 3008) and every hall."""
+    if not same_ip and (idle is None or idle < LIVE_OTHER_IP_IDLE):
+        logger.warning("register: pid=%s: the other connection (another IP) is still active; "
+                       "its rooms and halls are kept", pid)
+        return
+    mh = matchmaking_handlers
+    affected = mh.REGISTRY.leave(pid)
+    for a, g, r in affected:
+        if a == "left" and r > 0:
+            await push_participation_left(g, pid, ntype=3008)
+    halls = mh.COMMUNITY.leave_all(pid)
+    reaped = mh.COMMUNITY.reap_owner(pid)
+    relay.MANAGER.close_for_pid(pid)
+    if affected or halls or reaped:
+        logger.info("register: pid=%s: the previous connection's session dropped; rooms affected=%s; "
+                    "halls left=%s%s", pid, [(a, hex(g), r) for (a, g, r) in affected],
+                    [hex(g) for g in halls],
+                    ("; runtime-communities destroyed=%s" % [hex(g) for g in reaped]) if reaped else "")
+
+
 async def fire_notification(target_pid, subject_pid, ntype, param1, param2, text=""):
     """Push a single NEX NotificationEvent (proto 0xE m1, server->client RMC) to target_pid's
     live connection. Returns (ok, detail). Used by the on-demand trigger to hunt the exact
@@ -292,7 +329,8 @@ class SecureConnectionServer(_Trace, secure.SecureConnectionServer):
         # regenerate account.dat) and proactively retire the old connection's stale cid
         # mapping so the room roster can't hold two live sessions for one PID. The old
         # connection's own later logout takes the stale-path (CLIENTS.get(pid) is not it)
-        # and won't clobber this live one.
+        # and won't clobber this live one; its rooms and halls are dropped here instead
+        # (drop_previous_session: the game starts over after a reconnect).
         pid = _pid(client)
         # Connection caps keyed on SOURCE IP (PIDs are attacker-chosen). A reconnect (pid
         # already present) is never blocked; a new PID is rejected when the server is full.
@@ -325,6 +363,7 @@ class SecureConnectionServer(_Trace, secure.SecureConnectionServer):
             prev_cid = getattr(prev, "_mh3u_cid", None)
             if prev_cid is not None and matchmaking_handlers.CID_TO_PID.get(prev_cid) == pid:
                 matchmaking_handlers.CID_TO_PID.pop(prev_cid, None)
+            await drop_previous_session(pid, same_ip, idle)
 
         # Count this connection against its source IP exactly once (decremented in logout).
         if not getattr(client, "_mh3u_ip_counted", False):
@@ -883,10 +922,12 @@ def _shout_for(raw, sender_jp, recipient_jp):
     return announce.build(pre, fields, post) if changed else raw
 
 
-def _shout_targets(sender):
+def _shout_targets(sender, gid=None):
     """Live pids to deliver a shout to: the sender's MOST-SPECIFIC gathering. MH3U's
     UserMessage layout does NOT match NintendoClients' (the decoded recipient comes out
     garbage), so we route by the SENDER's memberships, not the message's recipient field.
+    `gid`: the gathering the message itself names (announce.gid_of); when the sender is in
+    that room, it's the room, even if the sender is (wrongly) listed in another room too.
 
     Precedence matters: hall/lobby community membership PERSISTS while inside a room, so
     unioning room + hall (the pre-2026-07-06 behavior) fanned every room shout out to the
@@ -903,6 +944,9 @@ def _shout_targets(sender):
             in_room |= set(s.participants)
             if sender in s.participants:
                 pids |= set(s.participants)
+        named = matchmaking_handlers.REGISTRY.sessions.get(gid) if gid is not None else None
+        if named is not None and sender in named.participants:
+            pids = set(named.participants)
         if not pids:                   # not in a room -> hall/lobby scope
             for c in matchmaking_handlers.COMMUNITY.communities.values():
                 if sender in getattr(c, "participants", ()):
@@ -975,7 +1019,7 @@ class MessageDeliveryServer(_Trace, messaging.MessageDeliveryServer):
         # would re-lock the client's send-gate (the 2026-06-30 bug).
         targets = set()
         if limits.shout_allowed(sender):
-            targets = _shout_targets(sender)
+            targets = _shout_targets(sender, announce.gid_of(raw))
             relayed = 0
             sender_jp = getattr(client, "_mh3u_jp", None)
             for pid in targets:

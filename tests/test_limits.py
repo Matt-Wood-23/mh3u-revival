@@ -228,11 +228,67 @@ def test_shout_room_scoping():
         assert protocols._shout_targets(1) == {1, 2}       # room A only -- no hall-wide leak
         assert protocols._shout_targets(3) == {3, 4}       # room B only
         assert protocols._shout_targets(5) == {5, 6}       # lobby chat skips in-room players
+        # 7 is still listed in room A (a stale membership) but chats in room C: the room the
+        # message names wins (2026-12-06: such chat went to the old room)
+        mh.CLIENTS.update({7: object(), 8: object()})
+        mh.REGISTRY.sessions[0xA].participants.add(7)
+        mh.REGISTRY.sessions[0xC] = SimpleNamespace(participants={7, 8})
+        assert protocols._shout_targets(7, 0xC) == {7, 8}
+        assert protocols._shout_targets(1, 0xC) == {1, 2, 7}   # not in the named room: as before
+        assert protocols._shout_targets(1, 0x100) == {1, 2, 7}  # a hall gid: as before
     finally:
         mh.CLIENTS.clear(); mh.CLIENTS.update(saved_clients)
         mh.REGISTRY.sessions.clear(); mh.REGISTRY.sessions.update(saved_sessions)
         mh.COMMUNITY.communities.clear(); mh.COMMUNITY.communities.update(saved_comms)
     print("  F5 shout room scoping: OK")
+
+
+async def test_reconnect_drops_old_session():
+    # The game starts over after a reconnect, so the old connection's rooms and halls go
+    # (2026-12-06: a player who reconnected stayed in an old room's roster and their chat
+    # kept going there). A fresh connection from ANOTHER IP may be a second live player on
+    # the same PID (a collision): then nothing is dropped.
+    from types import SimpleNamespace
+
+    from nintendo.nex import common as nex_common
+
+    class FakeClient:
+        def __init__(self, pid, ip):
+            self._pid, self._ip = pid, ip
+            self._mh3u_ip = ip
+
+        def pid(self):
+            return self._pid
+
+        def remote_address(self):
+            return (self._ip, 40000)
+
+    pid, host, hall = 0x51000007, 0x51000100, 0x7FFF0001
+    saved_reg, saved_clients = mh.REGISTRY, dict(mh.CLIENTS)
+    url = nex_common.StationURL(scheme="prudp", address="192.168.1.20", port=50000,
+                                natf=0, natm=0, pmp=0, sid=15, upnp=0)
+    mh.REGISTRY = mh.GatheringRegistry()
+    try:
+        for new_ip, dropped in (("8.8.4.4", True), ("9.9.9.9", False)):
+            room = mh.REGISTRY.create(_session(), host_pid=host)
+            mh.REGISTRY.join(room.gid, pid)
+            mh.COMMUNITY.communities[hall] = SimpleNamespace(participants={pid}, recount=lambda: None)
+            mh.CLIENTS[pid] = FakeClient(pid, "8.8.4.4")              # the old connection
+            new = FakeClient(pid, new_ip)
+            await protocols.SecureConnectionServer().register(new, [url])
+            assert mh.CLIENTS[pid] is new
+            assert (pid not in room.participants) is dropped, new_ip
+            assert (pid not in mh.COMMUNITY.communities[hall].participants) is dropped, new_ip
+            assert room.gid in mh.REGISTRY.sessions                     # the host's room stays
+            mh.CID_TO_PID.pop(getattr(new, "_mh3u_cid", None), None)
+            if getattr(new, "_mh3u_ip_counted", False):
+                limits.ip_remove(new._mh3u_ip)
+    finally:
+        mh.REGISTRY = saved_reg
+        mh.CLIENTS.clear(); mh.CLIENTS.update(saved_clients)
+        mh.STATIONS.pop(pid, None)
+        mh.COMMUNITY.communities.pop(hall, None)
+    print("  reconnect drops the old session: OK")
 
 
 # --- F2/F7: connection accounting primitives -----------------------------------------
@@ -289,6 +345,7 @@ def main():
     test_shout_rate_limit()
     test_shout_broadcast_gate()
     test_shout_room_scoping()
+    asyncio.run(test_reconnect_drops_old_session())
     test_connection_caps()
     test_bound_list()
     print(">>> LIMITS OK")

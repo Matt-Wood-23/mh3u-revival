@@ -17,6 +17,10 @@ PC port), all in the same rooms. The US, European and Japanese versions play tog
 > 💬 **Discord: [discord.gg/HTEWJDYgzJ](https://discord.gg/HTEWJDYgzJ)**. Find people to hunt with, get help with
 > setup, and hear about updates.
 
+> **Video guides:** [How to play online](https://youtu.be/BTA-JB6Ya1E), the full setup with crossplay, 60 FPS and
+> Loc Lac City. [Part 2: custom quests](https://youtu.be/6i1Qc2kNSzE), making quests in Quest Studio and hosting them
+> online.
+
 ## Play
 
 ### PC, with Cemu (Windows)
@@ -93,7 +97,7 @@ All optional, and all in the bundle.
 ## More MH3U projects
 
 - **[MH3U Quest Studio](https://github.com/Matt-Wood-23/mh3u-quest-studio):** edit quests (monsters, difficulty,
-  rewards, text) and create new event quests.
+  rewards, text) and create new event quests. [Video guide](https://youtu.be/6i1Qc2kNSzE)
 - **[Loc Lac City](https://github.com/Matt-Wood-23/mh3u-loc-lac):** the city from Monster Hunter Tri, in place of Port
   Tanzia.
 - **[Cha-Cha MH3U Revival](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival):** the native PC port with online

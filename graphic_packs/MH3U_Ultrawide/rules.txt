@@ -32,16 +32,6 @@ name = 5120x2160 (21:9)
 $width = 5120
 $height = 2160
 
-[Preset]
-name = 3840x1080 (32:9)
-$width = 3840
-$height = 1080
-
-[Preset]
-name = 5120x1440 (32:9)
-$width = 5120
-$height = 1440
-
 # 3D buffers: width and height scale separately, so the picture gets wider.
 [TextureRedefine]
 width = 1920

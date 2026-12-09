@@ -623,6 +623,7 @@ _tmNames:
 0x028745C8 = b _tmSetPart
 0x0287456C = b _tmArmor
 0x02846510 = bl _tmWeapon
+0x0209A2A4 = bl _tmWeapon
 0x0219AB88 = b _tmPack
 0x025E93E0 = bl _tmName
 
@@ -1251,6 +1252,7 @@ _tmNames:
 0x02874540 = b _tmSetPart
 0x028744E4 = b _tmArmor
 0x02846488 = bl _tmWeapon
+0x0209A2A8 = bl _tmWeapon
 0x0219AB00 = b _tmPack
 0x025E9358 = bl _tmName
 
@@ -1846,5 +1848,6 @@ _tmNames:
 0x02874088 = b _tmSetPart
 0x0287402C = b _tmArmor
 0x02846088 = bl _tmWeapon
+0x0209A118 = bl _tmWeapon
 0x0219B3C0 = b _tmPack
 0x025E9760 = bl _tmName

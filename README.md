@@ -75,7 +75,7 @@ your address instead of the official server: **[docs/HOSTING.md](docs/HOSTING.md
 
 ## Extras
 
-All optional, and all in the bundle.
+All optional, and all but Transmog in the bundle.
 
 - **Event quests:** tick *Add the official event quests* on the Join tab. You get this project's event quests, plus
   the 38 event and Challenge quests Capcom used to offer as downloads, copied from your own game. US and EU.
@@ -84,6 +84,8 @@ All optional, and all in the bundle.
   take on each other's event quests in one room.
 - **FPS Normalization:** the 60 FPS fix. It runs the game at 30, 45 or 60 fps and corrects what moves too fast
   above 30. On at 60 in the bundle. [Details](docs/PLAYING.md#fps-normalization-60-fps)
+- **Transmog:** a graphic pack (a separate download) that shows one of your Equipment Sets as your look while you
+  keep the stats of your real gear; seen online by players with it or Cha-Cha. [Details](docs/PLAYING.md#transmog-optional)
 - **Cemu Enhanced:** the bundle's Cemu plus save states, pause, cheats and a controller-friendly game menu.
   [Details](docs/PLAYING.md#cemu-enhanced-optional-experimental)
 

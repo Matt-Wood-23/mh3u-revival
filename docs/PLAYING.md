@@ -116,6 +116,29 @@ Zinogre jumps may still be fast. Not loading? See
 The technique follows [fadillzzz/mh3u-patches](https://github.com/fadillzzz/mh3u-patches), a frame-rate patch for the
 3DS version, which shares much of its code with the Wii U game.
 
+## Transmog (optional)
+
+Your hunter wears the look of one of your Equipment Sets while keeping the stats of what you actually wear: defense,
+skills and resistances stay your real gear's. On Cemu it is this graphic pack; Cha-Cha has it as a mod with its own
+item box screen ([Cha-Cha's README](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival#gameplay-mods-each-one-a-switch)).
+
+1. Download
+   [MH3U_Transmog.zip](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest/download/MH3U_Transmog.zip), open
+   *File → Open Cemu folder* and unzip it into the `graphicPacks` folder there (create it if it's missing), so you
+   have `graphicPacks\MH3U_Transmog\rules.txt`.
+2. In the game, register the look as an Equipment Set: at the item box, put that armor on, then *Equipment Sets →
+   Register Equipment*. Then put your real gear back on.
+3. In Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → Transmog*: tick it, click its name, and pick
+   the set's number under *Active preset*. Restart the game.
+
+Pieces the set doesn't have keep your real look. The set's weapon shows only while you wear a weapon of the same type.
+Changes to the set show the next time you equip something or change area. To recolour the look, recolour the set's
+piece: put it on, *Change Appearance → Change Armor Pigment*, then your real gear again. On the status page, layered
+pieces show the look's name in light blue.
+
+Online, players with this pack or Cha-Cha's Transmog see your look; everyone else sees your real armor in the look's
+colours. It needs the game's latest update (v32 for US and EU, v96 for Japan).
+
 ## Cemu Enhanced (optional, experimental)
 
 A heavier build of the bundle's Cemu. Online play and custom textures work the same, and it adds:

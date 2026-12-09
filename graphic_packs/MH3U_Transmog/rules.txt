@@ -1,0 +1,105 @@
+[Definition]
+titleIds = 0005000010118300,0005000010117200,0005000010104d00
+name = "Transmog (Equipment Set look)"
+path = "Monster Hunter 3 Ultimate/Mods/Transmog"
+description = "Your hunter looks like one of your Equipment Sets while wearing other gear: the real gear keeps its defense, skills and resistances. Register the look at the item box (Equipment Sets > Register Equipment) and pick its number here; restart the game after changing it. Empty set slots keep the real piece's look. A weapon in the set is shown only while you wear a weapon of the same type. Online, hunters with this pack or Cha-Cha's Transmog see your look; others see your real armor in the look's colours. US v32, EU v32, JP v96."
+version = 7
+
+[Default]
+$set = 1
+
+[Preset]
+name = Equipment Set 1
+$set = 1
+
+[Preset]
+name = Equipment Set 2
+$set = 2
+
+[Preset]
+name = Equipment Set 3
+$set = 3
+
+[Preset]
+name = Equipment Set 4
+$set = 4
+
+[Preset]
+name = Equipment Set 5
+$set = 5
+
+[Preset]
+name = Equipment Set 6
+$set = 6
+
+[Preset]
+name = Equipment Set 7
+$set = 7
+
+[Preset]
+name = Equipment Set 8
+$set = 8
+
+[Preset]
+name = Equipment Set 9
+$set = 9
+
+[Preset]
+name = Equipment Set 10
+$set = 10
+
+[Preset]
+name = Equipment Set 11
+$set = 11
+
+[Preset]
+name = Equipment Set 12
+$set = 12
+
+[Preset]
+name = Equipment Set 13
+$set = 13
+
+[Preset]
+name = Equipment Set 14
+$set = 14
+
+[Preset]
+name = Equipment Set 15
+$set = 15
+
+[Preset]
+name = Equipment Set 16
+$set = 16
+
+[Preset]
+name = Equipment Set 17
+$set = 17
+
+[Preset]
+name = Equipment Set 18
+$set = 18
+
+[Preset]
+name = Equipment Set 19
+$set = 19
+
+[Preset]
+name = Equipment Set 20
+$set = 20
+
+[Preset]
+name = Equipment Set 21
+$set = 21
+
+[Preset]
+name = Equipment Set 22
+$set = 22
+
+[Preset]
+name = Equipment Set 23
+$set = 23
+
+[Preset]
+name = Equipment Set 24
+$set = 24

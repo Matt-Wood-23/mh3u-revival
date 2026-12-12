@@ -91,7 +91,8 @@ Cap before; same pack, same folder.
 | The camera turns about 1.8x too fast with the stick (underwater too) | normal speed |
 | Lance charge drains stamina twice as fast | normal rate |
 | Buff icons beside your name cycle twice as fast | normal speed |
-| The hammer golf swing out of the Spinning Bludgeon can't be done | works again |
+| The hammer golf swing out of the Spinning Bludgeon can't be done, on land or underwater | works again |
+| Pierce shots, Normal S Lv3 and Pierce arrows land fewer hits; Arc Shot lands one too many | the same hits as at 30 fps |
 | Alatreon's running turn plays twice as fast | normal speed |
 
 60 fps also halves input lag: the game takes about 6 frames to react to a button, about 200 ms at 30 fps and 100 ms

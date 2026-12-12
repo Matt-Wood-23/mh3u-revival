@@ -32,15 +32,19 @@ moduleMatches = 0x9D2F15E5
 0x0273865C = .uint $buffHold
 0x0273873C = .uint $buffHold
 
-; Hammer golf swing out of the Spinning Bludgeon (act 0x18 -> 0x1A). At each spin-loop end (motion-window gate,
-; fn 0x0287F638 @0x0287F998) the game does S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then
-; installs the golf move list 0x102AD8B4 once S+0x90 >= 2.0 (else the spin keeps list 0x102AD874 = backward swing
-; 0x1B). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but 0.5,1.0,1.5 at 60 -> the golf list is never
-; installed at 60. Fix: add a constant 1.0 per loop (rodata 0x1007DED0 = 1.0f): `lwz r12,0x98(r9)` -> `lis r12,0x1008`,
-; `lfs f0,0(r12)` -> `lfs f0,-0x2130(r12)` (r12 dead afterwards). Live-tested 2026-10-29 at 60 fps: counter 1,2,3,
-; 5 golf swings in 7 spins. Identical to stock at 30.
+; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F638 @0x0287F998; underwater act
+; 0x36 -> 0x38, fn 0x028812D8 @0x02881638). At each spin-loop end (motion-window gate) the game does
+; S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then installs the golf move list (land 0x102AD8B4,
+; underwater 0x102AD934) once S+0x90 >= 2.0 (else the spin keeps the backward-swing list: land 0x102AD874 act 0x1B,
+; underwater 0x102AD8F4 act 0x39). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but 0.5,1.0,1.5 at 60 ->
+; the golf list is never installed at 60. Fix: add a constant 1.0 per loop (rodata 0x1007DED0 = 1.0f):
+; `lwz r12,0x98(r9)` -> `lis r12,0x1008`, `lfs f0,0(r12)` -> `lfs f0,-0x2130(r12)` (r12 dead afterwards). Land
+; live-tested 2026-10-29 at 60 fps (counter 1,2,3; 5 golf swings in 7 spins); underwater verified via identical Cha-Cha
+; override 2026-12-10 at 30/60/120. Identical to stock at 30.
 0x0287F99C = .uint $golfA
 0x0287F9A4 = .uint $golfB
+0x0288163C = .uint $golfA
+0x02881644 = .uint $golfB
 
 ; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
 ; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
@@ -163,6 +167,329 @@ _boatSailBack = 0x02358628
 _boatGongBack = 0x02357080
 0x0235707C = b _boatGong
 
+; Bowgun / bow / turret aim pitch truncation at high FPS (FUN_028D2320 updates s8 S+0xE87 in [-100, +100] for bowgun
+; scope / quick-aim / crouching fire, bow and gunlance; FUN_028A4A64 updates s8 S+0xB2D in [-100, +100] for ballista /
+; turret and converts it to s16 S+0xE02 at 0x028A4AFC). Aim steps are small integers (+-1/2/4/5 per 30 Hz frame), and
+; both functions do `(int8_t)((float)cur + (float)step * (mDeltaTime * 0.5))` with fctiwz (truncate toward 0) every
+; frame: at 60 FPS the ramp halves, at 120 FPS the ramp freezes at 0 and full stick halves, and at 144+ FPS
+; `4 * delta * 0.5 < 1.0` truncates every step away from 0 to 0 (vertical aiming stops while yaw stays normal).
+; Fix: accumulate pitch in a float in the cave (resynced whenever player ptr or s8 changes externally, e.g. scope reset),
+; clamp to [-100, +100], and write `(int8_t)trunc(pos)`. For FUN_028A4A64, leaves r0 = s8, r12 = S, f10 = 0.5 and
+; branches back to 0x028A4AFC for the original S+0xB2D -> S+0xE02 conversion. At 30 FPS (delta*0.5 = 1.0) identical to
+; stock. Verified via identical Cha-Cha override at 30 / 60 / 120 / 144 FPS (2026-12-11).
+_aimData = 0x00000090
+0x00000090 = .uint 0x43300000
+0x00000094 = .uint 0x80000000
+0x00000098 = .float 0.5
+0x0000009C = .float 100.0
+0x000000A0 = .float -100.0
+0x000000A4 = .float 0.0
+0x000000A8 = .uint 0x7FFFFFFF
+0x000000AC = .uint 0
+0x000000B0 = .float 0.0
+0x000000B4 = .uint 0x7FFFFFFF
+0x000000B8 = .uint 0
+_aimBg = 0x000000BC
+0x000000BC = stwu r1, -0x18(r1)
+0x000000C0 = lis r6, _aimData@ha
+0x000000C4 = addi r6, r6, _aimData@l
+0x000000C8 = addi r5, r6, 0x14
+0x000000CC = li r7, 0xE87
+0x000000D0 = li r8, 0
+0x000000D4 = b _aimStep
+_aimTr = 0x000000D8
+0x000000D8 = stwu r1, -0x18(r1)
+0x000000DC = lis r6, _aimData@ha
+0x000000E0 = addi r6, r6, _aimData@l
+0x000000E4 = addi r5, r6, 0x20
+0x000000E8 = li r7, 0xB2D
+0x000000EC = li r8, 1
+_aimStep = 0x000000F0
+0x000000F0 = lwz r12, 0xE30(r3)
+0x000000F4 = lbzx r11, r12, r7
+0x000000F8 = extsb r11, r11
+0x000000FC = lfd f13, 0(r6)
+0x00000100 = lis r0, 0x4330
+0x00000104 = stw r0, 8(r1)
+0x00000108 = lwz r9, 8(r5)
+0x0000010C = cmpw r3, r9
+0x00000110 = bne _aimSync
+0x00000114 = lwz r9, 4(r5)
+0x00000118 = cmpw r11, r9
+0x0000011C = bne _aimSync
+0x00000120 = lfs f9, 0(r5)
+0x00000124 = b _aimHavePos
+_aimSync = 0x00000128
+0x00000128 = xoris r0, r11, 0x8000
+0x0000012C = stw r0, 0xC(r1)
+0x00000130 = lfd f0, 8(r1)
+0x00000134 = fsub f9, f0, f13
+0x00000138 = frsp f9, f9
+0x0000013C = stw r3, 8(r5)
+_aimHavePos = 0x00000140
+0x00000140 = xoris r10, r4, 0x8000
+0x00000144 = stw r10, 0xC(r1)
+0x00000148 = lfd f11, 8(r1)
+0x0000014C = fsub f11, f11, f13
+0x00000150 = frsp f11, f11
+0x00000154 = lfs f10, 8(r6)
+0x00000158 = lfs f0, 0x1C(r3)
+0x0000015C = fmuls f0, f0, f10
+0x00000160 = fmadds f12, f11, f0, f9
+0x00000164 = lfs f0, 0xC(r6)
+0x00000168 = fcmpu cr0, f12, f0
+0x0000016C = ble _aimCheckLo
+0x00000170 = fmr f12, f0
+0x00000174 = b _aimClamped
+_aimCheckLo = 0x00000178
+0x00000178 = lfs f0, 0x10(r6)
+0x0000017C = fcmpu cr0, f12, f0
+0x00000180 = bge _aimClamped
+0x00000184 = fmr f12, f0
+_aimClamped = 0x00000188
+0x00000188 = stfs f12, 0(r5)
+0x0000018C = fctiwz f13, f12
+0x00000190 = addi r9, r1, 8
+0x00000194 = stfiwx f13, r0, r9
+0x00000198 = lbz r0, 0xB(r1)
+0x0000019C = extsb r0, r0
+0x000001A0 = stbx r0, r12, r7
+0x000001A4 = stw r0, 4(r5)
+0x000001A8 = cmpwi r8, 0
+0x000001AC = beq _aimBgRet
+0x000001B0 = b _aimTrBack
+_aimBgRet = 0x000001B4
+0x000001B4 = addi r1, r1, 0x18
+0x000001B8 = blr
+_aimTrBack = 0x028A4AFC
+0x028D2320 = b _aimBg
+0x028A4A64 = b _aimTr
+
+; Multi-hit bowgun shots and Bow arrows hit as on the console at any frame rate (GitHub issue #15). A Pierce shot's hit
+; turns its hitbox off and starts a 2.0 timer; the update it runs out in slows the shell to 0.7 and arms it again before
+; it moves. At 30 that is the whole second frame; above it only the last part of it, so the next hits land further on and
+; the shot leaves the monster with fewer. Normal S Lv3's ricochet and Arc Shot's five-hit rain (4 updates between two
+; hits) count by the update too. Fix: while such a shell flies (uShell006 parameter kind 6 / 8, uShell025 kind 2,
+; uShell026 with more than one hit) its update runs once per console frame, with that frame's time (2.002: the Wii U
+; shows 59.94 pictures a second), on the frame nearest to it, and not in between. Its clock is in bytes the shells don't
+; use (uShell006 +0x4F4, the others +0x4A8). sHitCheck counts a hitbox's start delay (+0x3C,
+; the rain has one) and time on (+0x40) down only in frames it is handed in: a tick takes off the rest. At 30 every frame
+; is a tick, late ones too; a frame over 1.5 ticks (below 20) runs as it is.
+_shData = 0x000001BC
+0x000001BC = .float 0.5
+0x000001C0 = .float 1.5
+0x000001C4 = .float 1.001
+0x000001C8 = .float 2.002
+0x000001CC = .float -0.5
+0x000001D0 = .float 0.001
+; r31 = the shell, r4 = its clock; keeps the frame time in 8(r1). r3: 0 = not yet, 1 = a tick (its time is set), 2 = as it is
+_shBegin = 0x000001D4
+0x000001D4 = lis r6, _shData@ha
+0x000001D8 = addi r6, r6, _shData@l
+0x000001DC = lfs f0, 0x1C(r31)
+0x000001E0 = stfs f0, 8(r1)
+0x000001E4 = lfs f13, 0(r6)
+0x000001E8 = fmuls f0, f0, f13
+0x000001EC = lfs f12, 4(r6)
+0x000001F0 = li r3, 2
+0x000001F4 = fcmpu cr0, f0, f12
+0x000001F8 = bgt _shRet
+0x000001FC = lfs f11, 0(r4)
+0x00000200 = fadds f11, f11, f0
+0x00000204 = lfs f12, 8(r6)
+0x00000208 = fmuls f10, f0, f13
+0x0000020C = fsubs f10, f12, f10
+0x00000210 = fcmpu cr0, f11, f10
+0x00000214 = bge _shTick
+0x00000218 = stfs f11, 0(r4)
+0x0000021C = li r3, 0
+0x00000220 = blr
+_shTick = 0x00000224
+0x00000224 = fsubs f11, f11, f12
+0x00000228 = fcmpu cr0, f11, f13
+0x0000022C = ble _shLow
+0x00000230 = fmr f11, f13
+_shLow = 0x00000234
+0x00000234 = lfs f10, 0x10(r6)
+0x00000238 = fcmpu cr0, f11, f10
+0x0000023C = bge _shSet
+0x00000240 = fmr f11, f10
+_shSet = 0x00000244
+0x00000244 = stfs f11, 0(r4)
+0x00000248 = lfs f10, 0xC(r6)
+0x0000024C = stfs f10, 0x1C(r31)
+0x00000250 = stfs f12, 0x430(r31)
+0x00000254 = li r3, 1
+_shRet = 0x00000258
+0x00000258 = blr
+; after a tick's update: the frame time back, the rest of the tick off the hitbox's start delay or its time on
+_shEnd = 0x0000025C
+0x0000025C = lis r6, _shData@ha
+0x00000260 = addi r6, r6, _shData@l
+0x00000264 = lfs f0, 8(r1)
+0x00000268 = stfs f0, 0x1C(r31)
+0x0000026C = lfs f13, 0(r6)
+0x00000270 = fmuls f13, f0, f13
+0x00000274 = stfs f13, 0x430(r31)
+0x00000278 = lwz r12, 0x30(r31)
+0x0000027C = lbz r0, 0xAD(r12)
+0x00000280 = cmpwi r0, 0
+0x00000284 = beq _shEndRet
+0x00000288 = addi r12, r12, 0xE4
+0x0000028C = lfs f11, 0x14(r6)
+0x00000290 = lfs f12, 0(r12)
+0x00000294 = fcmpu cr0, f12, f11
+0x00000298 = bgt _shEndTime
+0x0000029C = addi r12, r12, 4
+0x000002A0 = lfs f12, 0(r12)
+0x000002A4 = fcmpu cr0, f12, f11
+0x000002A8 = ble _shEndRet
+_shEndTime = 0x000002AC
+0x000002AC = lfs f13, 0xC(r6)
+0x000002B0 = fsubs f13, f13, f0
+0x000002B4 = fsubs f12, f12, f13
+0x000002B8 = fcmpu cr0, f12, f11
+0x000002BC = bge _shEndSet
+0x000002C0 = fmr f12, f11
+_shEndSet = 0x000002C4
+0x000002C4 = stfs f12, 0(r12)
+_shEndRet = 0x000002C8
+0x000002C8 = blr
+; uShell006 (bowgun shells): starting, in flight
+_shBgInit = 0x000002CC
+0x000002CC = li r0, 0
+0x000002D0 = stw r0, 0x4F4(r3)
+0x000002D4 = b _shBgStart
+_shBg = 0x000002D8
+0x000002D8 = lbz r11, 2(r12)
+0x000002DC = cmplwi r11, 0x30
+0x000002E0 = blt _shBgSub
+0x000002E4 = li r11, 0
+_shBgSub = 0x000002E8
+0x000002E8 = mulli r11, r11, 0x30
+0x000002EC = lis r10, _shBgKind@ha
+0x000002F0 = addi r10, r10, _shBgKind@l
+0x000002F4 = lbzx r11, r11, r10
+0x000002F8 = cmpwi r11, 8
+0x000002FC = beq _shBgMulti
+0x00000300 = cmpwi r11, 6
+0x00000304 = beq _shBgMulti
+0x00000308 = b _shBgFly
+_shBgMulti = 0x0000030C
+0x0000030C = mflr r0
+0x00000310 = stwu r1, -0x18(r1)
+0x00000314 = stw r0, 0x1C(r1)
+0x00000318 = stw r31, 0x14(r1)
+0x0000031C = mr r31, r3
+0x00000320 = addi r4, r31, 0x4F4
+0x00000324 = bl _shBegin
+0x00000328 = cmpwi r3, 0
+0x0000032C = beq _shBgOut
+0x00000330 = cmpwi r3, 1
+0x00000334 = mr r3, r31
+0x00000338 = bne _shBgAsIs
+0x0000033C = bl _shBgFly
+0x00000340 = bl _shEnd
+0x00000344 = b _shBgOut
+_shBgAsIs = 0x00000348
+0x00000348 = bl _shBgFly
+_shBgOut = 0x0000034C
+0x0000034C = lwz r0, 0x1C(r1)
+0x00000350 = lwz r31, 0x14(r1)
+0x00000354 = mtlr r0
+0x00000358 = addi r1, r1, 0x18
+0x0000035C = blr
+; uShell025 (arrows): the clock at launch; in flight (r31 = the shell, r10 = its work block, the caller's frame is up)
+_shArInit = 0x00000360
+0x00000360 = li r0, 0
+0x00000364 = stw r0, 0x4A8(r3)
+0x00000368 = mr r11, r1
+0x0000036C = b _shArInitBack
+_shAr = 0x00000370
+0x00000370 = lbz r11, 2(r10)
+0x00000374 = cmplwi r11, 0x13
+0x00000378 = bge _shArAsIs
+0x0000037C = slwi r11, r11, 5
+0x00000380 = lis r9, _shArKind@ha
+0x00000384 = addi r9, r9, _shArKind@l
+0x00000388 = lbzx r11, r11, r9
+0x0000038C = cmpwi r11, 2
+0x00000390 = bne _shArAsIs
+0x00000394 = addi r4, r31, 0x4A8
+0x00000398 = bl _shBegin
+0x0000039C = cmpwi r3, 0
+0x000003A0 = beq _shArOut
+0x000003A4 = cmpwi r3, 1
+0x000003A8 = bne _shArAsIs
+0x000003AC = mr r3, r31
+0x000003B0 = bl _shArFly
+0x000003B4 = bl _shHand
+0x000003B8 = bl _shEnd
+_shArOut = 0x000003BC
+0x000003BC = b _shArDone
+_shArAsIs = 0x000003C0
+0x000003C0 = mr r3, r31
+0x000003C4 = b _shArBack
+; uShell026 (Arc Shot's rain), the same (r12 = its work block)
+_shRnInit = 0x000003C8
+0x000003C8 = li r0, 0
+0x000003CC = stw r0, 0x4A8(r3)
+0x000003D0 = mflr r0
+0x000003D4 = b _shRnInitBack
+_shRn = 0x000003D8
+0x000003D8 = lbz r11, 2(r12)
+0x000003DC = cmplwi r11, 0x10
+0x000003E0 = bge _shRnAsIs
+0x000003E4 = slwi r11, r11, 3
+0x000003E8 = lis r9, _shRnHits@ha
+0x000003EC = addi r9, r9, _shRnHits@l
+0x000003F0 = lwzx r11, r11, r9
+0x000003F4 = cmpwi r11, 1
+0x000003F8 = ble _shRnAsIs
+0x000003FC = addi r4, r31, 0x4A8
+0x00000400 = bl _shBegin
+0x00000404 = cmpwi r3, 0
+0x00000408 = beq _shRnOut
+0x0000040C = cmpwi r3, 1
+0x00000410 = bne _shRnAsIs
+0x00000414 = mr r3, r31
+0x00000418 = bl _shRnFly
+0x0000041C = bl _shHand
+0x00000420 = bl _shEnd
+_shRnOut = 0x00000424
+0x00000424 = b _shRnDone
+_shRnAsIs = 0x00000428
+0x00000428 = mr r3, r31
+0x0000042C = b _shRnBack
+; the hitbox to sHitCheck
+_shHand = 0x00000430
+0x00000430 = lwz r4, 0x30(r31)
+0x00000434 = addi r4, r4, 0xA8
+0x00000438 = lis r3, _shHitCheck@ha
+0x0000043C = lwz r3, _shHitCheck@l(r3)
+0x00000440 = b _shHandIn
+_shBgStart = 0x027D7C58
+_shBgFly = 0x027D8484
+_shArInitBack = 0x027F7F30
+_shArFly = 0x027FA0F8
+_shArBack = 0x027FACB0
+_shArDone = 0x027FACE8
+_shRnInitBack = 0x027FC028
+_shRnFly = 0x027FC158
+_shRnBack = 0x027FC474
+_shRnDone = 0x027FC4AC
+_shHandIn = 0x0212DA30
+_shBgKind = 0x1029767A
+_shArKind = 0x1029A082
+_shRnHits = 0x1029A5E0
+_shHitCheck = 0x10314268
+0x027D8AA4 = b _shBgInit
+0x027D8AA8 = b _shBg
+0x027F7F2C = b _shArInit
+0x027FACAC = b _shAr
+0x027FC024 = b _shRnInit
+0x027FC470 = b _shRn
+; (end of the multi-hit shots)
 
 [MH3U_FpsCap_EU_v13]
 moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
@@ -198,15 +525,18 @@ moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 0x027385D4 = .uint $buffHold
 0x027386B4 = .uint $buffHold
 
-; Hammer golf swing out of the Spinning Bludgeon (act 0x18 -> 0x1A). At each spin-loop end (motion-window gate,
-; fn 0x0287F638 @0x0287F998) the game does S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then
-; installs the golf move list 0x102AD8B4 once S+0x90 >= 2.0 (else the spin keeps list 0x102AD874 = backward swing
-; 0x1B). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but 0.5,1.0,1.5 at 60 -> the golf list is never
-; installed at 60. Fix: add a constant 1.0 per loop (rodata 0x1007DED0 = 1.0f): `lwz r12,0x98(r9)` -> `lis r12,0x1008`,
-; `lfs f0,0(r12)` -> `lfs f0,-0x2130(r12)` (r12 dead afterwards). Live-tested 2026-10-29 at 60 fps: counter 1,2,3,
-; 5 golf swings in 7 spins. Identical to stock at 30.
+; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F5B0 @0x0287F910; underwater act
+; 0x36 -> 0x38, fn 0x02881250 @0x028815B0). At each spin-loop end (motion-window gate) the game does
+; S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then installs the golf move list (land 0x102AD8B4,
+; underwater 0x102AD934) once S+0x90 >= 2.0 (else the spin keeps the backward-swing list: land 0x102AD874 act 0x1B,
+; underwater 0x102AD8F4 act 0x39). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but 0.5,1.0,1.5 at 60 ->
+; the golf list is never installed at 60. Fix: add a constant 1.0 per loop (rodata 0x1007DED0 = 1.0f):
+; `lwz r12,0x98(r9)` -> `lis r12,0x1008`, `lfs f0,0(r12)` -> `lfs f0,-0x2130(r12)` (r12 dead afterwards). Identical
+; to stock at 30.
 0x0287F914 = .uint $golfA
 0x0287F91C = .uint $golfB
+0x028815B4 = .uint $golfA
+0x028815BC = .uint $golfB
 
 ; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
 ; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
@@ -329,6 +659,321 @@ _boatSailBack = 0x023585A0
 _boatGongBack = 0x02356FF8
 0x02356FF4 = b _boatGong
 
+; Bowgun / bow / turret aim pitch truncation at high FPS (EU: 0x028D2298 updates s8 S+0xE87 in [-100, +100];
+; 0x028A49DC updates s8 S+0xB2D in [-100, +100] and converts to s16 S+0xE02 at 0x028A4A74). Same cave as US.
+_aimData = 0x00000090
+0x00000090 = .uint 0x43300000
+0x00000094 = .uint 0x80000000
+0x00000098 = .float 0.5
+0x0000009C = .float 100.0
+0x000000A0 = .float -100.0
+0x000000A4 = .float 0.0
+0x000000A8 = .uint 0x7FFFFFFF
+0x000000AC = .uint 0
+0x000000B0 = .float 0.0
+0x000000B4 = .uint 0x7FFFFFFF
+0x000000B8 = .uint 0
+_aimBg = 0x000000BC
+0x000000BC = stwu r1, -0x18(r1)
+0x000000C0 = lis r6, _aimData@ha
+0x000000C4 = addi r6, r6, _aimData@l
+0x000000C8 = addi r5, r6, 0x14
+0x000000CC = li r7, 0xE87
+0x000000D0 = li r8, 0
+0x000000D4 = b _aimStep
+_aimTr = 0x000000D8
+0x000000D8 = stwu r1, -0x18(r1)
+0x000000DC = lis r6, _aimData@ha
+0x000000E0 = addi r6, r6, _aimData@l
+0x000000E4 = addi r5, r6, 0x20
+0x000000E8 = li r7, 0xB2D
+0x000000EC = li r8, 1
+_aimStep = 0x000000F0
+0x000000F0 = lwz r12, 0xE30(r3)
+0x000000F4 = lbzx r11, r12, r7
+0x000000F8 = extsb r11, r11
+0x000000FC = lfd f13, 0(r6)
+0x00000100 = lis r0, 0x4330
+0x00000104 = stw r0, 8(r1)
+0x00000108 = lwz r9, 8(r5)
+0x0000010C = cmpw r3, r9
+0x00000110 = bne _aimSync
+0x00000114 = lwz r9, 4(r5)
+0x00000118 = cmpw r11, r9
+0x0000011C = bne _aimSync
+0x00000120 = lfs f9, 0(r5)
+0x00000124 = b _aimHavePos
+_aimSync = 0x00000128
+0x00000128 = xoris r0, r11, 0x8000
+0x0000012C = stw r0, 0xC(r1)
+0x00000130 = lfd f0, 8(r1)
+0x00000134 = fsub f9, f0, f13
+0x00000138 = frsp f9, f9
+0x0000013C = stw r3, 8(r5)
+_aimHavePos = 0x00000140
+0x00000140 = xoris r10, r4, 0x8000
+0x00000144 = stw r10, 0xC(r1)
+0x00000148 = lfd f11, 8(r1)
+0x0000014C = fsub f11, f11, f13
+0x00000150 = frsp f11, f11
+0x00000154 = lfs f10, 8(r6)
+0x00000158 = lfs f0, 0x1C(r3)
+0x0000015C = fmuls f0, f0, f10
+0x00000160 = fmadds f12, f11, f0, f9
+0x00000164 = lfs f0, 0xC(r6)
+0x00000168 = fcmpu cr0, f12, f0
+0x0000016C = ble _aimCheckLo
+0x00000170 = fmr f12, f0
+0x00000174 = b _aimClamped
+_aimCheckLo = 0x00000178
+0x00000178 = lfs f0, 0x10(r6)
+0x0000017C = fcmpu cr0, f12, f0
+0x00000180 = bge _aimClamped
+0x00000184 = fmr f12, f0
+_aimClamped = 0x00000188
+0x00000188 = stfs f12, 0(r5)
+0x0000018C = fctiwz f13, f12
+0x00000190 = addi r9, r1, 8
+0x00000194 = stfiwx f13, r0, r9
+0x00000198 = lbz r0, 0xB(r1)
+0x0000019C = extsb r0, r0
+0x000001A0 = stbx r0, r12, r7
+0x000001A4 = stw r0, 4(r5)
+0x000001A8 = cmpwi r8, 0
+0x000001AC = beq _aimBgRet
+0x000001B0 = b _aimTrBack
+_aimBgRet = 0x000001B4
+0x000001B4 = addi r1, r1, 0x18
+0x000001B8 = blr
+_aimTrBack = 0x028A4A74
+0x028D2298 = b _aimBg
+0x028A49DC = b _aimTr
+
+; Multi-hit bowgun shots and Bow arrows hit as on the console at any frame rate (GitHub issue #15). A Pierce shot's hit
+; turns its hitbox off and starts a 2.0 timer; the update it runs out in slows the shell to 0.7 and arms it again before
+; it moves. At 30 that is the whole second frame; above it only the last part of it, so the next hits land further on and
+; the shot leaves the monster with fewer. Normal S Lv3's ricochet and Arc Shot's five-hit rain (4 updates between two
+; hits) count by the update too. Fix: while such a shell flies (uShell006 parameter kind 6 / 8, uShell025 kind 2,
+; uShell026 with more than one hit) its update runs once per console frame, with that frame's time (2.002: the Wii U
+; shows 59.94 pictures a second), on the frame nearest to it, and not in between. Its clock is in bytes the shells don't
+; use (uShell006 +0x4F4, the others +0x4A8). sHitCheck counts a hitbox's start delay (+0x3C,
+; the rain has one) and time on (+0x40) down only in frames it is handed in: a tick takes off the rest. At 30 every frame
+; is a tick, late ones too; a frame over 1.5 ticks (below 20) runs as it is.
+_shData = 0x000001BC
+0x000001BC = .float 0.5
+0x000001C0 = .float 1.5
+0x000001C4 = .float 1.001
+0x000001C8 = .float 2.002
+0x000001CC = .float -0.5
+0x000001D0 = .float 0.001
+; r31 = the shell, r4 = its clock; keeps the frame time in 8(r1). r3: 0 = not yet, 1 = a tick (its time is set), 2 = as it is
+_shBegin = 0x000001D4
+0x000001D4 = lis r6, _shData@ha
+0x000001D8 = addi r6, r6, _shData@l
+0x000001DC = lfs f0, 0x1C(r31)
+0x000001E0 = stfs f0, 8(r1)
+0x000001E4 = lfs f13, 0(r6)
+0x000001E8 = fmuls f0, f0, f13
+0x000001EC = lfs f12, 4(r6)
+0x000001F0 = li r3, 2
+0x000001F4 = fcmpu cr0, f0, f12
+0x000001F8 = bgt _shRet
+0x000001FC = lfs f11, 0(r4)
+0x00000200 = fadds f11, f11, f0
+0x00000204 = lfs f12, 8(r6)
+0x00000208 = fmuls f10, f0, f13
+0x0000020C = fsubs f10, f12, f10
+0x00000210 = fcmpu cr0, f11, f10
+0x00000214 = bge _shTick
+0x00000218 = stfs f11, 0(r4)
+0x0000021C = li r3, 0
+0x00000220 = blr
+_shTick = 0x00000224
+0x00000224 = fsubs f11, f11, f12
+0x00000228 = fcmpu cr0, f11, f13
+0x0000022C = ble _shLow
+0x00000230 = fmr f11, f13
+_shLow = 0x00000234
+0x00000234 = lfs f10, 0x10(r6)
+0x00000238 = fcmpu cr0, f11, f10
+0x0000023C = bge _shSet
+0x00000240 = fmr f11, f10
+_shSet = 0x00000244
+0x00000244 = stfs f11, 0(r4)
+0x00000248 = lfs f10, 0xC(r6)
+0x0000024C = stfs f10, 0x1C(r31)
+0x00000250 = stfs f12, 0x430(r31)
+0x00000254 = li r3, 1
+_shRet = 0x00000258
+0x00000258 = blr
+; after a tick's update: the frame time back, the rest of the tick off the hitbox's start delay or its time on
+_shEnd = 0x0000025C
+0x0000025C = lis r6, _shData@ha
+0x00000260 = addi r6, r6, _shData@l
+0x00000264 = lfs f0, 8(r1)
+0x00000268 = stfs f0, 0x1C(r31)
+0x0000026C = lfs f13, 0(r6)
+0x00000270 = fmuls f13, f0, f13
+0x00000274 = stfs f13, 0x430(r31)
+0x00000278 = lwz r12, 0x30(r31)
+0x0000027C = lbz r0, 0xAD(r12)
+0x00000280 = cmpwi r0, 0
+0x00000284 = beq _shEndRet
+0x00000288 = addi r12, r12, 0xE4
+0x0000028C = lfs f11, 0x14(r6)
+0x00000290 = lfs f12, 0(r12)
+0x00000294 = fcmpu cr0, f12, f11
+0x00000298 = bgt _shEndTime
+0x0000029C = addi r12, r12, 4
+0x000002A0 = lfs f12, 0(r12)
+0x000002A4 = fcmpu cr0, f12, f11
+0x000002A8 = ble _shEndRet
+_shEndTime = 0x000002AC
+0x000002AC = lfs f13, 0xC(r6)
+0x000002B0 = fsubs f13, f13, f0
+0x000002B4 = fsubs f12, f12, f13
+0x000002B8 = fcmpu cr0, f12, f11
+0x000002BC = bge _shEndSet
+0x000002C0 = fmr f12, f11
+_shEndSet = 0x000002C4
+0x000002C4 = stfs f12, 0(r12)
+_shEndRet = 0x000002C8
+0x000002C8 = blr
+; uShell006 (bowgun shells): starting, in flight
+_shBgInit = 0x000002CC
+0x000002CC = li r0, 0
+0x000002D0 = stw r0, 0x4F4(r3)
+0x000002D4 = b _shBgStart
+_shBg = 0x000002D8
+0x000002D8 = lbz r11, 2(r12)
+0x000002DC = cmplwi r11, 0x30
+0x000002E0 = blt _shBgSub
+0x000002E4 = li r11, 0
+_shBgSub = 0x000002E8
+0x000002E8 = mulli r11, r11, 0x30
+0x000002EC = lis r10, _shBgKind@ha
+0x000002F0 = addi r10, r10, _shBgKind@l
+0x000002F4 = lbzx r11, r11, r10
+0x000002F8 = cmpwi r11, 8
+0x000002FC = beq _shBgMulti
+0x00000300 = cmpwi r11, 6
+0x00000304 = beq _shBgMulti
+0x00000308 = b _shBgFly
+_shBgMulti = 0x0000030C
+0x0000030C = mflr r0
+0x00000310 = stwu r1, -0x18(r1)
+0x00000314 = stw r0, 0x1C(r1)
+0x00000318 = stw r31, 0x14(r1)
+0x0000031C = mr r31, r3
+0x00000320 = addi r4, r31, 0x4F4
+0x00000324 = bl _shBegin
+0x00000328 = cmpwi r3, 0
+0x0000032C = beq _shBgOut
+0x00000330 = cmpwi r3, 1
+0x00000334 = mr r3, r31
+0x00000338 = bne _shBgAsIs
+0x0000033C = bl _shBgFly
+0x00000340 = bl _shEnd
+0x00000344 = b _shBgOut
+_shBgAsIs = 0x00000348
+0x00000348 = bl _shBgFly
+_shBgOut = 0x0000034C
+0x0000034C = lwz r0, 0x1C(r1)
+0x00000350 = lwz r31, 0x14(r1)
+0x00000354 = mtlr r0
+0x00000358 = addi r1, r1, 0x18
+0x0000035C = blr
+; uShell025 (arrows): the clock at launch; in flight (r31 = the shell, r10 = its work block, the caller's frame is up)
+_shArInit = 0x00000360
+0x00000360 = li r0, 0
+0x00000364 = stw r0, 0x4A8(r3)
+0x00000368 = mr r11, r1
+0x0000036C = b _shArInitBack
+_shAr = 0x00000370
+0x00000370 = lbz r11, 2(r10)
+0x00000374 = cmplwi r11, 0x13
+0x00000378 = bge _shArAsIs
+0x0000037C = slwi r11, r11, 5
+0x00000380 = lis r9, _shArKind@ha
+0x00000384 = addi r9, r9, _shArKind@l
+0x00000388 = lbzx r11, r11, r9
+0x0000038C = cmpwi r11, 2
+0x00000390 = bne _shArAsIs
+0x00000394 = addi r4, r31, 0x4A8
+0x00000398 = bl _shBegin
+0x0000039C = cmpwi r3, 0
+0x000003A0 = beq _shArOut
+0x000003A4 = cmpwi r3, 1
+0x000003A8 = bne _shArAsIs
+0x000003AC = mr r3, r31
+0x000003B0 = bl _shArFly
+0x000003B4 = bl _shHand
+0x000003B8 = bl _shEnd
+_shArOut = 0x000003BC
+0x000003BC = b _shArDone
+_shArAsIs = 0x000003C0
+0x000003C0 = mr r3, r31
+0x000003C4 = b _shArBack
+; uShell026 (Arc Shot's rain), the same (r12 = its work block)
+_shRnInit = 0x000003C8
+0x000003C8 = li r0, 0
+0x000003CC = stw r0, 0x4A8(r3)
+0x000003D0 = mflr r0
+0x000003D4 = b _shRnInitBack
+_shRn = 0x000003D8
+0x000003D8 = lbz r11, 2(r12)
+0x000003DC = cmplwi r11, 0x10
+0x000003E0 = bge _shRnAsIs
+0x000003E4 = slwi r11, r11, 3
+0x000003E8 = lis r9, _shRnHits@ha
+0x000003EC = addi r9, r9, _shRnHits@l
+0x000003F0 = lwzx r11, r11, r9
+0x000003F4 = cmpwi r11, 1
+0x000003F8 = ble _shRnAsIs
+0x000003FC = addi r4, r31, 0x4A8
+0x00000400 = bl _shBegin
+0x00000404 = cmpwi r3, 0
+0x00000408 = beq _shRnOut
+0x0000040C = cmpwi r3, 1
+0x00000410 = bne _shRnAsIs
+0x00000414 = mr r3, r31
+0x00000418 = bl _shRnFly
+0x0000041C = bl _shHand
+0x00000420 = bl _shEnd
+_shRnOut = 0x00000424
+0x00000424 = b _shRnDone
+_shRnAsIs = 0x00000428
+0x00000428 = mr r3, r31
+0x0000042C = b _shRnBack
+; the hitbox to sHitCheck
+_shHand = 0x00000430
+0x00000430 = lwz r4, 0x30(r31)
+0x00000434 = addi r4, r4, 0xA8
+0x00000438 = lis r3, _shHitCheck@ha
+0x0000043C = lwz r3, _shHitCheck@l(r3)
+0x00000440 = b _shHandIn
+_shBgStart = 0x027D7BD0
+_shBgFly = 0x027D83FC
+_shArInitBack = 0x027F7EA8
+_shArFly = 0x027FA070
+_shArBack = 0x027FAC28
+_shArDone = 0x027FAC60
+_shRnInitBack = 0x027FBFA0
+_shRnFly = 0x027FC0D0
+_shRnBack = 0x027FC3EC
+_shRnDone = 0x027FC424
+_shHandIn = 0x0212D9A8
+_shBgKind = 0x1029767A
+_shArKind = 0x1029A082
+_shRnHits = 0x1029A5E0
+_shHitCheck = 0x10314268
+0x027D8A1C = b _shBgInit
+0x027D8A20 = b _shBg
+0x027F7EA4 = b _shArInit
+0x027FAC24 = b _shAr
+0x027FBF9C = b _shRnInit
+0x027FC3E8 = b _shRn
+; (end of the multi-hit shots)
 
 [MH3U_FpsCap_JP_v96]
 moduleMatches = 0x348600A0
@@ -364,15 +1009,17 @@ moduleMatches = 0x348600A0
 0x02738244 = .uint $buffHold
 0x02738324 = .uint $buffHold
 
-; Hammer golf swing out of the Spinning Bludgeon (act 0x18 -> 0x1A). At each spin-loop end (motion-window gate,
-; fn 0x0287F638 @0x0287F998) the game does S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then
-; installs the golf move list 0x102AD8B4 once S+0x90 >= 2.0 (else the spin keeps list 0x102AD874 = backward swing
-; 0x1B). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but 0.5,1.0,1.5 at 60 -> the golf list is never
-; installed at 60. Fix: add a constant 1.0 per loop (rodata 0x1007DED0 = 1.0f): `lwz r12,0x98(r9)` -> `lis r12,0x1008`,
-; `lfs f0,0(r12)` -> `lfs f0,-0x2130(r12)` (r12 dead afterwards). Live-tested 2026-10-29 at 60 fps: counter 1,2,3,
-; 5 golf swings in 7 spins. Identical to stock at 30.
+; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F0C8 @0x0287F428; underwater act
+; 0x36 -> 0x38, fn 0x02880D68 @0x028810C8). At each spin-loop end (motion-window gate) the game does
+; S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then installs the golf move list once S+0x90 >= 2.0
+; (else the spin keeps the backward-swing list). A per-LOOP counter scaled by the frame step: 1,2,3 at 30 but
+; 0.5,1.0,1.5 at 60 -> the golf list is never installed at 60. Fix: add a constant 1.0 per loop (JP rodata 0x1007DCB0
+; = 1.0f): `lwz r12,0x98(r9)` -> `lis r12,0x1008`, `lfs f0,0(r12)` -> `lfs f0,-0x2350(r12)` (r12 dead afterwards).
+; Identical to stock at 30.
 0x0287F42C = .uint $golfA
-0x0287F434 = .uint 0xC00CDCB0
+0x0287F434 = .uint $jpGolfB
+0x028810CC = .uint $golfA
+0x028810D4 = .uint $jpGolfB
 
 ; Gunlance Wyvern's Fire push-back (group 4 act 0x11, code from 0x02876D70, blast phase S+7 = 3). Every frame from
 ; motion frame 120 (window gate 0x0285DE94) the game rotates (0, 0, -5.0) by the hunter's facing and adds it to the
@@ -494,3 +1141,319 @@ _boatSailBack = 0x02358B1C
 0x02358B18 = b _boatSail
 _boatGongBack = 0x02357574
 0x02357570 = b _boatGong
+
+; Bowgun / bow / turret aim pitch truncation at high FPS (JP: 0x028D1DB0 updates s8 S+0xE87 in [-100, +100];
+; 0x028A44F4 updates s8 S+0xB2D in [-100, +100] and converts to s16 S+0xE02 at 0x028A458C). Same cave as US.
+_aimData = 0x00000090
+0x00000090 = .uint 0x43300000
+0x00000094 = .uint 0x80000000
+0x00000098 = .float 0.5
+0x0000009C = .float 100.0
+0x000000A0 = .float -100.0
+0x000000A4 = .float 0.0
+0x000000A8 = .uint 0x7FFFFFFF
+0x000000AC = .uint 0
+0x000000B0 = .float 0.0
+0x000000B4 = .uint 0x7FFFFFFF
+0x000000B8 = .uint 0
+_aimBg = 0x000000BC
+0x000000BC = stwu r1, -0x18(r1)
+0x000000C0 = lis r6, _aimData@ha
+0x000000C4 = addi r6, r6, _aimData@l
+0x000000C8 = addi r5, r6, 0x14
+0x000000CC = li r7, 0xE87
+0x000000D0 = li r8, 0
+0x000000D4 = b _aimStep
+_aimTr = 0x000000D8
+0x000000D8 = stwu r1, -0x18(r1)
+0x000000DC = lis r6, _aimData@ha
+0x000000E0 = addi r6, r6, _aimData@l
+0x000000E4 = addi r5, r6, 0x20
+0x000000E8 = li r7, 0xB2D
+0x000000EC = li r8, 1
+_aimStep = 0x000000F0
+0x000000F0 = lwz r12, 0xE30(r3)
+0x000000F4 = lbzx r11, r12, r7
+0x000000F8 = extsb r11, r11
+0x000000FC = lfd f13, 0(r6)
+0x00000100 = lis r0, 0x4330
+0x00000104 = stw r0, 8(r1)
+0x00000108 = lwz r9, 8(r5)
+0x0000010C = cmpw r3, r9
+0x00000110 = bne _aimSync
+0x00000114 = lwz r9, 4(r5)
+0x00000118 = cmpw r11, r9
+0x0000011C = bne _aimSync
+0x00000120 = lfs f9, 0(r5)
+0x00000124 = b _aimHavePos
+_aimSync = 0x00000128
+0x00000128 = xoris r0, r11, 0x8000
+0x0000012C = stw r0, 0xC(r1)
+0x00000130 = lfd f0, 8(r1)
+0x00000134 = fsub f9, f0, f13
+0x00000138 = frsp f9, f9
+0x0000013C = stw r3, 8(r5)
+_aimHavePos = 0x00000140
+0x00000140 = xoris r10, r4, 0x8000
+0x00000144 = stw r10, 0xC(r1)
+0x00000148 = lfd f11, 8(r1)
+0x0000014C = fsub f11, f11, f13
+0x00000150 = frsp f11, f11
+0x00000154 = lfs f10, 8(r6)
+0x00000158 = lfs f0, 0x1C(r3)
+0x0000015C = fmuls f0, f0, f10
+0x00000160 = fmadds f12, f11, f0, f9
+0x00000164 = lfs f0, 0xC(r6)
+0x00000168 = fcmpu cr0, f12, f0
+0x0000016C = ble _aimCheckLo
+0x00000170 = fmr f12, f0
+0x00000174 = b _aimClamped
+_aimCheckLo = 0x00000178
+0x00000178 = lfs f0, 0x10(r6)
+0x0000017C = fcmpu cr0, f12, f0
+0x00000180 = bge _aimClamped
+0x00000184 = fmr f12, f0
+_aimClamped = 0x00000188
+0x00000188 = stfs f12, 0(r5)
+0x0000018C = fctiwz f13, f12
+0x00000190 = addi r9, r1, 8
+0x00000194 = stfiwx f13, r0, r9
+0x00000198 = lbz r0, 0xB(r1)
+0x0000019C = extsb r0, r0
+0x000001A0 = stbx r0, r12, r7
+0x000001A4 = stw r0, 4(r5)
+0x000001A8 = cmpwi r8, 0
+0x000001AC = beq _aimBgRet
+0x000001B0 = b _aimTrBack
+_aimBgRet = 0x000001B4
+0x000001B4 = addi r1, r1, 0x18
+0x000001B8 = blr
+_aimTrBack = 0x028A458C
+0x028D1DB0 = b _aimBg
+0x028A44F4 = b _aimTr
+
+; Multi-hit bowgun shots and Bow arrows hit as on the console at any frame rate (GitHub issue #15). A Pierce shot's hit
+; turns its hitbox off and starts a 2.0 timer; the update it runs out in slows the shell to 0.7 and arms it again before
+; it moves. At 30 that is the whole second frame; above it only the last part of it, so the next hits land further on and
+; the shot leaves the monster with fewer. Normal S Lv3's ricochet and Arc Shot's five-hit rain (4 updates between two
+; hits) count by the update too. Fix: while such a shell flies (uShell006 parameter kind 6 / 8, uShell025 kind 2,
+; uShell026 with more than one hit) its update runs once per console frame, with that frame's time (2.002: the Wii U
+; shows 59.94 pictures a second), on the frame nearest to it, and not in between. Its clock is in bytes the shells don't
+; use (uShell006 +0x4F4, the others +0x4A8). sHitCheck counts a hitbox's start delay (+0x3C,
+; the rain has one) and time on (+0x40) down only in frames it is handed in: a tick takes off the rest. At 30 every frame
+; is a tick, late ones too; a frame over 1.5 ticks (below 20) runs as it is.
+_shData = 0x000001BC
+0x000001BC = .float 0.5
+0x000001C0 = .float 1.5
+0x000001C4 = .float 1.001
+0x000001C8 = .float 2.002
+0x000001CC = .float -0.5
+0x000001D0 = .float 0.001
+; r31 = the shell, r4 = its clock; keeps the frame time in 8(r1). r3: 0 = not yet, 1 = a tick (its time is set), 2 = as it is
+_shBegin = 0x000001D4
+0x000001D4 = lis r6, _shData@ha
+0x000001D8 = addi r6, r6, _shData@l
+0x000001DC = lfs f0, 0x1C(r31)
+0x000001E0 = stfs f0, 8(r1)
+0x000001E4 = lfs f13, 0(r6)
+0x000001E8 = fmuls f0, f0, f13
+0x000001EC = lfs f12, 4(r6)
+0x000001F0 = li r3, 2
+0x000001F4 = fcmpu cr0, f0, f12
+0x000001F8 = bgt _shRet
+0x000001FC = lfs f11, 0(r4)
+0x00000200 = fadds f11, f11, f0
+0x00000204 = lfs f12, 8(r6)
+0x00000208 = fmuls f10, f0, f13
+0x0000020C = fsubs f10, f12, f10
+0x00000210 = fcmpu cr0, f11, f10
+0x00000214 = bge _shTick
+0x00000218 = stfs f11, 0(r4)
+0x0000021C = li r3, 0
+0x00000220 = blr
+_shTick = 0x00000224
+0x00000224 = fsubs f11, f11, f12
+0x00000228 = fcmpu cr0, f11, f13
+0x0000022C = ble _shLow
+0x00000230 = fmr f11, f13
+_shLow = 0x00000234
+0x00000234 = lfs f10, 0x10(r6)
+0x00000238 = fcmpu cr0, f11, f10
+0x0000023C = bge _shSet
+0x00000240 = fmr f11, f10
+_shSet = 0x00000244
+0x00000244 = stfs f11, 0(r4)
+0x00000248 = lfs f10, 0xC(r6)
+0x0000024C = stfs f10, 0x1C(r31)
+0x00000250 = stfs f12, 0x430(r31)
+0x00000254 = li r3, 1
+_shRet = 0x00000258
+0x00000258 = blr
+; after a tick's update: the frame time back, the rest of the tick off the hitbox's start delay or its time on
+_shEnd = 0x0000025C
+0x0000025C = lis r6, _shData@ha
+0x00000260 = addi r6, r6, _shData@l
+0x00000264 = lfs f0, 8(r1)
+0x00000268 = stfs f0, 0x1C(r31)
+0x0000026C = lfs f13, 0(r6)
+0x00000270 = fmuls f13, f0, f13
+0x00000274 = stfs f13, 0x430(r31)
+0x00000278 = lwz r12, 0x30(r31)
+0x0000027C = lbz r0, 0xAD(r12)
+0x00000280 = cmpwi r0, 0
+0x00000284 = beq _shEndRet
+0x00000288 = addi r12, r12, 0xE4
+0x0000028C = lfs f11, 0x14(r6)
+0x00000290 = lfs f12, 0(r12)
+0x00000294 = fcmpu cr0, f12, f11
+0x00000298 = bgt _shEndTime
+0x0000029C = addi r12, r12, 4
+0x000002A0 = lfs f12, 0(r12)
+0x000002A4 = fcmpu cr0, f12, f11
+0x000002A8 = ble _shEndRet
+_shEndTime = 0x000002AC
+0x000002AC = lfs f13, 0xC(r6)
+0x000002B0 = fsubs f13, f13, f0
+0x000002B4 = fsubs f12, f12, f13
+0x000002B8 = fcmpu cr0, f12, f11
+0x000002BC = bge _shEndSet
+0x000002C0 = fmr f12, f11
+_shEndSet = 0x000002C4
+0x000002C4 = stfs f12, 0(r12)
+_shEndRet = 0x000002C8
+0x000002C8 = blr
+; uShell006 (bowgun shells): starting, in flight
+_shBgInit = 0x000002CC
+0x000002CC = li r0, 0
+0x000002D0 = stw r0, 0x4F4(r3)
+0x000002D4 = b _shBgStart
+_shBg = 0x000002D8
+0x000002D8 = lbz r11, 2(r12)
+0x000002DC = cmplwi r11, 0x30
+0x000002E0 = blt _shBgSub
+0x000002E4 = li r11, 0
+_shBgSub = 0x000002E8
+0x000002E8 = mulli r11, r11, 0x30
+0x000002EC = lis r10, _shBgKind@ha
+0x000002F0 = addi r10, r10, _shBgKind@l
+0x000002F4 = lbzx r11, r11, r10
+0x000002F8 = cmpwi r11, 8
+0x000002FC = beq _shBgMulti
+0x00000300 = cmpwi r11, 6
+0x00000304 = beq _shBgMulti
+0x00000308 = b _shBgFly
+_shBgMulti = 0x0000030C
+0x0000030C = mflr r0
+0x00000310 = stwu r1, -0x18(r1)
+0x00000314 = stw r0, 0x1C(r1)
+0x00000318 = stw r31, 0x14(r1)
+0x0000031C = mr r31, r3
+0x00000320 = addi r4, r31, 0x4F4
+0x00000324 = bl _shBegin
+0x00000328 = cmpwi r3, 0
+0x0000032C = beq _shBgOut
+0x00000330 = cmpwi r3, 1
+0x00000334 = mr r3, r31
+0x00000338 = bne _shBgAsIs
+0x0000033C = bl _shBgFly
+0x00000340 = bl _shEnd
+0x00000344 = b _shBgOut
+_shBgAsIs = 0x00000348
+0x00000348 = bl _shBgFly
+_shBgOut = 0x0000034C
+0x0000034C = lwz r0, 0x1C(r1)
+0x00000350 = lwz r31, 0x14(r1)
+0x00000354 = mtlr r0
+0x00000358 = addi r1, r1, 0x18
+0x0000035C = blr
+; uShell025 (arrows): the clock at launch; in flight (r31 = the shell, r10 = its work block, the caller's frame is up)
+_shArInit = 0x00000360
+0x00000360 = li r0, 0
+0x00000364 = stw r0, 0x4A8(r3)
+0x00000368 = mr r11, r1
+0x0000036C = b _shArInitBack
+_shAr = 0x00000370
+0x00000370 = lbz r11, 2(r10)
+0x00000374 = cmplwi r11, 0x13
+0x00000378 = bge _shArAsIs
+0x0000037C = slwi r11, r11, 5
+0x00000380 = lis r9, _shArKind@ha
+0x00000384 = addi r9, r9, _shArKind@l
+0x00000388 = lbzx r11, r11, r9
+0x0000038C = cmpwi r11, 2
+0x00000390 = bne _shArAsIs
+0x00000394 = addi r4, r31, 0x4A8
+0x00000398 = bl _shBegin
+0x0000039C = cmpwi r3, 0
+0x000003A0 = beq _shArOut
+0x000003A4 = cmpwi r3, 1
+0x000003A8 = bne _shArAsIs
+0x000003AC = mr r3, r31
+0x000003B0 = bl _shArFly
+0x000003B4 = bl _shHand
+0x000003B8 = bl _shEnd
+_shArOut = 0x000003BC
+0x000003BC = b _shArDone
+_shArAsIs = 0x000003C0
+0x000003C0 = mr r3, r31
+0x000003C4 = b _shArBack
+; uShell026 (Arc Shot's rain), the same (r12 = its work block)
+_shRnInit = 0x000003C8
+0x000003C8 = li r0, 0
+0x000003CC = stw r0, 0x4A8(r3)
+0x000003D0 = mflr r0
+0x000003D4 = b _shRnInitBack
+_shRn = 0x000003D8
+0x000003D8 = lbz r11, 2(r12)
+0x000003DC = cmplwi r11, 0x10
+0x000003E0 = bge _shRnAsIs
+0x000003E4 = slwi r11, r11, 3
+0x000003E8 = lis r9, _shRnHits@ha
+0x000003EC = addi r9, r9, _shRnHits@l
+0x000003F0 = lwzx r11, r11, r9
+0x000003F4 = cmpwi r11, 1
+0x000003F8 = ble _shRnAsIs
+0x000003FC = addi r4, r31, 0x4A8
+0x00000400 = bl _shBegin
+0x00000404 = cmpwi r3, 0
+0x00000408 = beq _shRnOut
+0x0000040C = cmpwi r3, 1
+0x00000410 = bne _shRnAsIs
+0x00000414 = mr r3, r31
+0x00000418 = bl _shRnFly
+0x0000041C = bl _shHand
+0x00000420 = bl _shEnd
+_shRnOut = 0x00000424
+0x00000424 = b _shRnDone
+_shRnAsIs = 0x00000428
+0x00000428 = mr r3, r31
+0x0000042C = b _shRnBack
+; the hitbox to sHitCheck
+_shHand = 0x00000430
+0x00000430 = lwz r4, 0x30(r31)
+0x00000434 = addi r4, r4, 0xA8
+0x00000438 = lis r3, _shHitCheck@ha
+0x0000043C = lwz r3, _shHitCheck@l(r3)
+0x00000440 = b _shHandIn
+_shBgStart = 0x027D7AF0
+_shBgFly = 0x027D831C
+_shArInitBack = 0x027F7DC4
+_shArFly = 0x027F9F8C
+_shArBack = 0x027FAB44
+_shArDone = 0x027FAB7C
+_shRnInitBack = 0x027FBEBC
+_shRnFly = 0x027FBFEC
+_shRnBack = 0x027FC308
+_shRnDone = 0x027FC340
+_shHandIn = 0x0212EFF0
+_shBgKind = 0x1029729A
+_shArKind = 0x10299CA2
+_shRnHits = 0x1029A200
+_shHitCheck = 0x10313F68
+0x027D893C = b _shBgInit
+0x027D8940 = b _shBg
+0x027F7DC0 = b _shArInit
+0x027FAB40 = b _shAr
+0x027FBEB8 = b _shRnInit
+0x027FC304 = b _shRn
+; (end of the multi-hit shots)

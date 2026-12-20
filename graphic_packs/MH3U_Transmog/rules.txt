@@ -2,7 +2,7 @@
 titleIds = 0005000010118300,0005000010117200,0005000010104d00
 name = "Transmog (Equipment Set look)"
 path = "Monster Hunter 3 Ultimate/Mods/Transmog"
-description = "Your hunter looks like one of your Equipment Sets while wearing other gear: the real gear keeps its defense, skills and resistances. Register the look at the item box (Equipment Sets > Register Equipment) and pick its number here; restart the game after changing it. Empty set slots keep the real piece's look. A weapon in the set is shown only while you wear a weapon of the same type. Online, hunters with this pack or Cha-Cha's Transmog see your look; others see your real armor in the look's colours. US v32, EU v32, JP v96."
+description = "Your hunter looks like one of your Equipment Sets while wearing other gear: the real gear keeps its defense, skills and resistances. Register the look at the item box (Equipment Sets > Register Equipment) and pick its number here; restart the game after changing it. Empty set slots keep the real piece's look. Any set works, also a Gunner set on a Blademaster and the other way round. Gear you try on at the Smithy or put on in the Equip screen shows as itself until you leave that screen. A weapon in the set is shown only while you wear a weapon of the same type. Online, hunters with this pack or Cha-Cha's Transmog see your look; others see your real armor in the look's colours. US v32, EU v32, JP v96."
 version = 7
 
 [Default]

@@ -132,6 +132,159 @@ li r5, 0
 _tmMissingYes:
 blr
 
+; the Equip screen: open, each equipped copy's first word when it opened (weapon, chest .. head), the slots changed
+; since (bits: armor part p = 1 << p, weapon = 0x20), those of a closed one not yet put on again
+_tmEquip:
+.uint 0
+.uint 0, 0, 0, 0, 0, 0
+.uint 0
+.uint 0
+
+; r3 = the local hunter's pad -> r3 = the slots (bits) shown as they are, not as the look; r4-r12 change
+_tmAsIs:
+lis r8, _tmEquip@ha
+addi r8, r8, _tmEquip@l
+lwz r6, 28(r8)
+lis r12, 0x1020
+lwz r12, -9316(r12)
+cmpwi r12, 0
+beq _tmAsIsAway
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmAsIsAway
+lis r11, 0x1031
+lwz r11, 24400(r11)
+cmpwi r11, 0
+beq _tmAsIsAway
+lis r10, 0x1031
+lwz r10, 18336(r10)
+cmpwi r10, 0
+beq _tmAsIsShut
+lbz r0, 0x6F10(r10)
+cmpwi r0, 0xB
+bne _tmAsIsShut
+; the Equip screen is open: the copies changed there since it opened
+lwz r7, 0(r8)
+li r5, 0
+_tmAsIsCopy:
+slwi r4, r5, 4
+add r4, r4, r11
+lwz r4, 0x60(r4)
+slwi r10, r5, 2
+add r10, r10, r8
+cmpwi r7, 0
+bne _tmAsIsCompare
+stw r4, 4(r10)
+b _tmAsIsCopyNext
+_tmAsIsCompare:
+lwz r0, 4(r10)
+cmplw r0, r4
+beq _tmAsIsCopyNext
+li r0, 0x20
+cmpwi r5, 0
+beq _tmAsIsBit
+li r0, 1
+addi r9, r5, -1
+slw r0, r0, r9
+_tmAsIsBit:
+or r6, r6, r0
+_tmAsIsCopyNext:
+addi r5, r5, 1
+cmpwi r5, 6
+blt _tmAsIsCopy
+li r0, 1
+stw r0, 0(r8)
+stw r6, 28(r8)
+b _tmAsIsWorn
+_tmAsIsShut:
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r6, 0
+stw r6, 28(r8)
+stw r6, 0(r8)
+_tmAsIsWorn:
+; a worn piece (block B) that isn't the equipped copy (type, id) is being tried on
+li r5, 0
+_tmAsIsPart:
+slwi r10, r5, 4
+add r9, r10, r3
+add r10, r10, r11
+lbz r0, 0x358(r9)
+cmpwi r0, 0
+beq _tmAsIsPartNext
+lbz r4, 0x70(r10)
+cmpw r0, r4
+bne _tmAsIsPartOn
+lhz r0, 0x35A(r9)
+lhz r4, 0x72(r10)
+cmpw r0, r4
+beq _tmAsIsPartNext
+_tmAsIsPartOn:
+li r0, 1
+slw r0, r0, r5
+or r6, r6, r0
+_tmAsIsPartNext:
+addi r5, r5, 1
+cmpwi r5, 5
+blt _tmAsIsPart
+mr r3, r6
+blr
+_tmAsIsAway:
+; a quest or the start menu: no try-ons
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r3, 0
+stw r3, 28(r8)
+stw r3, 0(r8)
+blr
+
+; r3 = the local hunter, r4 = a worn weapon entry -> r3 = 1 when it is shown as it is (tried on, or put on in the open
+; Equip screen)
+_tmWeaponAsIs:
+mflr r0
+stwu r1, -0x10(r1)
+stw r0, 0x14(r1)
+stw r31, 0xC(r1)
+mr r31, r4
+lwz r3, 0xE30(r3)
+bl _tmAsIs
+andi. r3, r3, 0x20
+bne _tmWeaponAsIsYes
+lis r12, 0x1020
+lwz r12, -9316(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmWeaponAsIsNo
+lis r12, 0x1031
+lwz r12, 24400(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0(r31)
+cmpwi r0, 0
+beq _tmWeaponAsIsNo
+lbz r11, 0x60(r12)
+cmpw r0, r11
+bne _tmWeaponAsIsYes
+lhz r0, 2(r31)
+lhz r11, 0x62(r12)
+cmpw r0, r11
+beq _tmWeaponAsIsNo
+_tmWeaponAsIsYes:
+li r3, 1
+b _tmWeaponAsIsEnd
+_tmWeaponAsIsNo:
+li r3, 0
+_tmWeaponAsIsEnd:
+lwz r0, 0x14(r1)
+mtlr r0
+lwz r31, 0xC(r1)
+addi r1, r1, 0x10
+blr
+
 ; setPartModel (player r3, part r4, model r5, force r6), at its entry
 _tmSetPart:
 cmplwi r4, 5
@@ -169,7 +322,12 @@ bl _tmMarkedModel
 mr r29, r3
 b _tmSetPartDone
 _tmSetPartLocal:
-; the local hunter: the real piece's model -> the set piece's
+; the local hunter: the real piece's model -> the set piece's, unless the piece is being tried on
+mr r3, r26
+bl _tmAsIs
+srw r0, r3, r30
+andi. r0, r0, 1
+bne _tmSetPartDone
 addi r3, r30, 1
 bl _tmSetEntry
 mr. r25, r3
@@ -253,6 +411,54 @@ cmpwi r28, 5
 blt _tmArmorOther
 b _tmArmorEnd
 _tmArmorLocal:
+mr r3, r29
+bl _tmAsIs
+mr r30, r3
+; the Equip screen closed: what was put on there is put on again, now as the look
+lis r12, _tmEquip@ha
+addi r12, r12, _tmEquip@l
+lwz r26, 32(r12)
+cmpwi r26, 0
+beq _tmArmorLocalGo
+li r0, 0
+stw r0, 32(r12)
+li r28, 1
+_tmArmorAgain:
+addi r12, r28, -1
+srw r0, r26, r12
+andi. r0, r0, 1
+beq _tmArmorAgainNext
+mr r3, r28
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorAgainNext
+lis r4, 0x1031
+lwz r4, 24400(r4)
+slwi r12, r28, 4
+add r4, r4, r12
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x02874628
+_tmArmorAgainNext:
+addi r28, r28, 1
+cmpwi r28, 5
+ble _tmArmorAgain
+andi. r0, r26, 0x20
+beq _tmArmorLocalGo
+li r3, 0
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorLocalGo
+lis r4, 0x1031
+lwz r4, 24400(r4)
+lbz r0, 0(r3)
+lbz r12, 0x60(r4)
+cmpw r0, r12
+bne _tmArmorLocalGo
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x02874580
+_tmArmorLocalGo:
 lhz r24, 0x412(r29)
 andi. r24, r24, 0x1F
 li r28, 0
@@ -265,6 +471,31 @@ lbz r0, 0(r27)
 addi r12, r28, 1
 cmpw r0, r12
 bne _tmArmorLocalNext
+srw r0, r30, r28
+andi. r0, r0, 1
+beq _tmArmorLayer
+; a piece being tried on: a part still showing something else is asked for it (loads)
+cmpwi r24, 0
+bne _tmArmorLocalNext
+slwi r12, r28, 2
+add r12, r12, r29
+lwz r25, 0x3D8(r12)
+slwi r3, r28, 4
+add r3, r3, r29
+addi r3, r3, 0x358
+mr r4, r29
+bl _tmModel
+mr r26, r3
+bl _tmLoadsAs
+cmplw r25, r3
+beq _tmArmorLocalNext
+mr r3, r31
+mr r4, r28
+mr r5, r26
+li r6, 0
+bl 0x028745C8
+b _tmArmorLocalNext
+_tmArmorLayer:
 cmpwi r24, 0
 bne _tmArmorDye
 ; a part showing the real piece (set while the hunter wasn't the local one yet: loads) is asked for the look
@@ -358,7 +589,11 @@ bne _tmWeaponDone
 mr r30, r3
 b _tmWeaponDone
 _tmWeaponLocal:
-; the local hunter: the set's weapon, if it is of the type worn
+; the local hunter: the set's weapon, if it is of the type worn and the one worn isn't being tried on
+mr r4, r31
+bl _tmWeaponAsIs
+cmpwi r3, 0
+bne _tmWeaponDone
 li r3, 0
 bl _tmSetEntry
 mr. r28, r3
@@ -761,6 +996,159 @@ li r5, 0
 _tmMissingYes:
 blr
 
+; the Equip screen: open, each equipped copy's first word when it opened (weapon, chest .. head), the slots changed
+; since (bits: armor part p = 1 << p, weapon = 0x20), those of a closed one not yet put on again
+_tmEquip:
+.uint 0
+.uint 0, 0, 0, 0, 0, 0
+.uint 0
+.uint 0
+
+; r3 = the local hunter's pad -> r3 = the slots (bits) shown as they are, not as the look; r4-r12 change
+_tmAsIs:
+lis r8, _tmEquip@ha
+addi r8, r8, _tmEquip@l
+lwz r6, 28(r8)
+lis r12, 0x1020
+lwz r12, -9316(r12)
+cmpwi r12, 0
+beq _tmAsIsAway
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmAsIsAway
+lis r11, 0x1031
+lwz r11, 24400(r11)
+cmpwi r11, 0
+beq _tmAsIsAway
+lis r10, 0x1031
+lwz r10, 18336(r10)
+cmpwi r10, 0
+beq _tmAsIsShut
+lbz r0, 0x6F10(r10)
+cmpwi r0, 0xB
+bne _tmAsIsShut
+; the Equip screen is open: the copies changed there since it opened
+lwz r7, 0(r8)
+li r5, 0
+_tmAsIsCopy:
+slwi r4, r5, 4
+add r4, r4, r11
+lwz r4, 0x60(r4)
+slwi r10, r5, 2
+add r10, r10, r8
+cmpwi r7, 0
+bne _tmAsIsCompare
+stw r4, 4(r10)
+b _tmAsIsCopyNext
+_tmAsIsCompare:
+lwz r0, 4(r10)
+cmplw r0, r4
+beq _tmAsIsCopyNext
+li r0, 0x20
+cmpwi r5, 0
+beq _tmAsIsBit
+li r0, 1
+addi r9, r5, -1
+slw r0, r0, r9
+_tmAsIsBit:
+or r6, r6, r0
+_tmAsIsCopyNext:
+addi r5, r5, 1
+cmpwi r5, 6
+blt _tmAsIsCopy
+li r0, 1
+stw r0, 0(r8)
+stw r6, 28(r8)
+b _tmAsIsWorn
+_tmAsIsShut:
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r6, 0
+stw r6, 28(r8)
+stw r6, 0(r8)
+_tmAsIsWorn:
+; a worn piece (block B) that isn't the equipped copy (type, id) is being tried on
+li r5, 0
+_tmAsIsPart:
+slwi r10, r5, 4
+add r9, r10, r3
+add r10, r10, r11
+lbz r0, 0x358(r9)
+cmpwi r0, 0
+beq _tmAsIsPartNext
+lbz r4, 0x70(r10)
+cmpw r0, r4
+bne _tmAsIsPartOn
+lhz r0, 0x35A(r9)
+lhz r4, 0x72(r10)
+cmpw r0, r4
+beq _tmAsIsPartNext
+_tmAsIsPartOn:
+li r0, 1
+slw r0, r0, r5
+or r6, r6, r0
+_tmAsIsPartNext:
+addi r5, r5, 1
+cmpwi r5, 5
+blt _tmAsIsPart
+mr r3, r6
+blr
+_tmAsIsAway:
+; a quest or the start menu: no try-ons
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r3, 0
+stw r3, 28(r8)
+stw r3, 0(r8)
+blr
+
+; r3 = the local hunter, r4 = a worn weapon entry -> r3 = 1 when it is shown as it is (tried on, or put on in the open
+; Equip screen)
+_tmWeaponAsIs:
+mflr r0
+stwu r1, -0x10(r1)
+stw r0, 0x14(r1)
+stw r31, 0xC(r1)
+mr r31, r4
+lwz r3, 0xE30(r3)
+bl _tmAsIs
+andi. r3, r3, 0x20
+bne _tmWeaponAsIsYes
+lis r12, 0x1020
+lwz r12, -9316(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmWeaponAsIsNo
+lis r12, 0x1031
+lwz r12, 24400(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0(r31)
+cmpwi r0, 0
+beq _tmWeaponAsIsNo
+lbz r11, 0x60(r12)
+cmpw r0, r11
+bne _tmWeaponAsIsYes
+lhz r0, 2(r31)
+lhz r11, 0x62(r12)
+cmpw r0, r11
+beq _tmWeaponAsIsNo
+_tmWeaponAsIsYes:
+li r3, 1
+b _tmWeaponAsIsEnd
+_tmWeaponAsIsNo:
+li r3, 0
+_tmWeaponAsIsEnd:
+lwz r0, 0x14(r1)
+mtlr r0
+lwz r31, 0xC(r1)
+addi r1, r1, 0x10
+blr
+
 ; setPartModel (player r3, part r4, model r5, force r6), at its entry
 _tmSetPart:
 cmplwi r4, 5
@@ -798,7 +1186,12 @@ bl _tmMarkedModel
 mr r29, r3
 b _tmSetPartDone
 _tmSetPartLocal:
-; the local hunter: the real piece's model -> the set piece's
+; the local hunter: the real piece's model -> the set piece's, unless the piece is being tried on
+mr r3, r26
+bl _tmAsIs
+srw r0, r3, r30
+andi. r0, r0, 1
+bne _tmSetPartDone
 addi r3, r30, 1
 bl _tmSetEntry
 mr. r25, r3
@@ -882,6 +1275,54 @@ cmpwi r28, 5
 blt _tmArmorOther
 b _tmArmorEnd
 _tmArmorLocal:
+mr r3, r29
+bl _tmAsIs
+mr r30, r3
+; the Equip screen closed: what was put on there is put on again, now as the look
+lis r12, _tmEquip@ha
+addi r12, r12, _tmEquip@l
+lwz r26, 32(r12)
+cmpwi r26, 0
+beq _tmArmorLocalGo
+li r0, 0
+stw r0, 32(r12)
+li r28, 1
+_tmArmorAgain:
+addi r12, r28, -1
+srw r0, r26, r12
+andi. r0, r0, 1
+beq _tmArmorAgainNext
+mr r3, r28
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorAgainNext
+lis r4, 0x1031
+lwz r4, 24400(r4)
+slwi r12, r28, 4
+add r4, r4, r12
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x028745A0
+_tmArmorAgainNext:
+addi r28, r28, 1
+cmpwi r28, 5
+ble _tmArmorAgain
+andi. r0, r26, 0x20
+beq _tmArmorLocalGo
+li r3, 0
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorLocalGo
+lis r4, 0x1031
+lwz r4, 24400(r4)
+lbz r0, 0(r3)
+lbz r12, 0x60(r4)
+cmpw r0, r12
+bne _tmArmorLocalGo
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x028744F8
+_tmArmorLocalGo:
 lhz r24, 0x412(r29)
 andi. r24, r24, 0x1F
 li r28, 0
@@ -894,6 +1335,31 @@ lbz r0, 0(r27)
 addi r12, r28, 1
 cmpw r0, r12
 bne _tmArmorLocalNext
+srw r0, r30, r28
+andi. r0, r0, 1
+beq _tmArmorLayer
+; a piece being tried on: a part still showing something else is asked for it (loads)
+cmpwi r24, 0
+bne _tmArmorLocalNext
+slwi r12, r28, 2
+add r12, r12, r29
+lwz r25, 0x3D8(r12)
+slwi r3, r28, 4
+add r3, r3, r29
+addi r3, r3, 0x358
+mr r4, r29
+bl _tmModel
+mr r26, r3
+bl _tmLoadsAs
+cmplw r25, r3
+beq _tmArmorLocalNext
+mr r3, r31
+mr r4, r28
+mr r5, r26
+li r6, 0
+bl 0x02874540
+b _tmArmorLocalNext
+_tmArmorLayer:
 cmpwi r24, 0
 bne _tmArmorDye
 ; a part showing the real piece (set while the hunter wasn't the local one yet: loads) is asked for the look
@@ -987,7 +1453,11 @@ bne _tmWeaponDone
 mr r30, r3
 b _tmWeaponDone
 _tmWeaponLocal:
-; the local hunter: the set's weapon, if it is of the type worn
+; the local hunter: the set's weapon, if it is of the type worn and the one worn isn't being tried on
+mr r4, r31
+bl _tmWeaponAsIs
+cmpwi r3, 0
+bne _tmWeaponDone
 li r3, 0
 bl _tmSetEntry
 mr. r28, r3
@@ -1357,6 +1827,159 @@ _tmMissing:
 li r5, 0
 blr
 
+; the Equip screen: open, each equipped copy's first word when it opened (weapon, chest .. head), the slots changed
+; since (bits: armor part p = 1 << p, weapon = 0x20), those of a closed one not yet put on again
+_tmEquip:
+.uint 0
+.uint 0, 0, 0, 0, 0, 0
+.uint 0
+.uint 0
+
+; r3 = the local hunter's pad -> r3 = the slots (bits) shown as they are, not as the look; r4-r12 change
+_tmAsIs:
+lis r8, _tmEquip@ha
+addi r8, r8, _tmEquip@l
+lwz r6, 28(r8)
+lis r12, 0x1020
+lwz r12, -9780(r12)
+cmpwi r12, 0
+beq _tmAsIsAway
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmAsIsAway
+lis r11, 0x1031
+lwz r11, 23632(r11)
+cmpwi r11, 0
+beq _tmAsIsAway
+lis r10, 0x1031
+lwz r10, 17568(r10)
+cmpwi r10, 0
+beq _tmAsIsShut
+lbz r0, 0x6E10(r10)
+cmpwi r0, 0xB
+bne _tmAsIsShut
+; the Equip screen is open: the copies changed there since it opened
+lwz r7, 0(r8)
+li r5, 0
+_tmAsIsCopy:
+slwi r4, r5, 4
+add r4, r4, r11
+lwz r4, 0x60(r4)
+slwi r10, r5, 2
+add r10, r10, r8
+cmpwi r7, 0
+bne _tmAsIsCompare
+stw r4, 4(r10)
+b _tmAsIsCopyNext
+_tmAsIsCompare:
+lwz r0, 4(r10)
+cmplw r0, r4
+beq _tmAsIsCopyNext
+li r0, 0x20
+cmpwi r5, 0
+beq _tmAsIsBit
+li r0, 1
+addi r9, r5, -1
+slw r0, r0, r9
+_tmAsIsBit:
+or r6, r6, r0
+_tmAsIsCopyNext:
+addi r5, r5, 1
+cmpwi r5, 6
+blt _tmAsIsCopy
+li r0, 1
+stw r0, 0(r8)
+stw r6, 28(r8)
+b _tmAsIsWorn
+_tmAsIsShut:
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r6, 0
+stw r6, 28(r8)
+stw r6, 0(r8)
+_tmAsIsWorn:
+; a worn piece (block B) that isn't the equipped copy (type, id) is being tried on
+li r5, 0
+_tmAsIsPart:
+slwi r10, r5, 4
+add r9, r10, r3
+add r10, r10, r11
+lbz r0, 0x358(r9)
+cmpwi r0, 0
+beq _tmAsIsPartNext
+lbz r4, 0x70(r10)
+cmpw r0, r4
+bne _tmAsIsPartOn
+lhz r0, 0x35A(r9)
+lhz r4, 0x72(r10)
+cmpw r0, r4
+beq _tmAsIsPartNext
+_tmAsIsPartOn:
+li r0, 1
+slw r0, r0, r5
+or r6, r6, r0
+_tmAsIsPartNext:
+addi r5, r5, 1
+cmpwi r5, 5
+blt _tmAsIsPart
+mr r3, r6
+blr
+_tmAsIsAway:
+; a quest or the start menu: no try-ons
+lwz r0, 32(r8)
+or r0, r0, r6
+stw r0, 32(r8)
+li r3, 0
+stw r3, 28(r8)
+stw r3, 0(r8)
+blr
+
+; r3 = the local hunter, r4 = a worn weapon entry -> r3 = 1 when it is shown as it is (tried on, or put on in the open
+; Equip screen)
+_tmWeaponAsIs:
+mflr r0
+stwu r1, -0x10(r1)
+stw r0, 0x14(r1)
+stw r31, 0xC(r1)
+mr r31, r4
+lwz r3, 0xE30(r3)
+bl _tmAsIs
+andi. r3, r3, 0x20
+bne _tmWeaponAsIsYes
+lis r12, 0x1020
+lwz r12, -9780(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0x48(r12)
+cmpwi r0, 2
+bne _tmWeaponAsIsNo
+lis r12, 0x1031
+lwz r12, 23632(r12)
+cmpwi r12, 0
+beq _tmWeaponAsIsNo
+lbz r0, 0(r31)
+cmpwi r0, 0
+beq _tmWeaponAsIsNo
+lbz r11, 0x60(r12)
+cmpw r0, r11
+bne _tmWeaponAsIsYes
+lhz r0, 2(r31)
+lhz r11, 0x62(r12)
+cmpw r0, r11
+beq _tmWeaponAsIsNo
+_tmWeaponAsIsYes:
+li r3, 1
+b _tmWeaponAsIsEnd
+_tmWeaponAsIsNo:
+li r3, 0
+_tmWeaponAsIsEnd:
+lwz r0, 0x14(r1)
+mtlr r0
+lwz r31, 0xC(r1)
+addi r1, r1, 0x10
+blr
+
 ; setPartModel (player r3, part r4, model r5, force r6), at its entry
 _tmSetPart:
 cmplwi r4, 5
@@ -1394,7 +2017,12 @@ bl _tmMarkedModel
 mr r29, r3
 b _tmSetPartDone
 _tmSetPartLocal:
-; the local hunter: the real piece's model -> the set piece's
+; the local hunter: the real piece's model -> the set piece's, unless the piece is being tried on
+mr r3, r26
+bl _tmAsIs
+srw r0, r3, r30
+andi. r0, r0, 1
+bne _tmSetPartDone
 addi r3, r30, 1
 bl _tmSetEntry
 mr. r25, r3
@@ -1478,6 +2106,54 @@ cmpwi r28, 5
 blt _tmArmorOther
 b _tmArmorEnd
 _tmArmorLocal:
+mr r3, r29
+bl _tmAsIs
+mr r30, r3
+; the Equip screen closed: what was put on there is put on again, now as the look
+lis r12, _tmEquip@ha
+addi r12, r12, _tmEquip@l
+lwz r26, 32(r12)
+cmpwi r26, 0
+beq _tmArmorLocalGo
+li r0, 0
+stw r0, 32(r12)
+li r28, 1
+_tmArmorAgain:
+addi r12, r28, -1
+srw r0, r26, r12
+andi. r0, r0, 1
+beq _tmArmorAgainNext
+mr r3, r28
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorAgainNext
+lis r4, 0x1031
+lwz r4, 23632(r4)
+slwi r12, r28, 4
+add r4, r4, r12
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x028740E8
+_tmArmorAgainNext:
+addi r28, r28, 1
+cmpwi r28, 5
+ble _tmArmorAgain
+andi. r0, r26, 0x20
+beq _tmArmorLocalGo
+li r3, 0
+bl _tmSetEntry
+cmpwi r3, 0
+beq _tmArmorLocalGo
+lis r4, 0x1031
+lwz r4, 23632(r4)
+lbz r0, 0(r3)
+lbz r12, 0x60(r4)
+cmpw r0, r12
+bne _tmArmorLocalGo
+addi r4, r4, 0x60
+mr r3, r31
+bl 0x02874040
+_tmArmorLocalGo:
 lhz r24, 0x412(r29)
 andi. r24, r24, 0x1F
 li r28, 0
@@ -1490,6 +2166,31 @@ lbz r0, 0(r27)
 addi r12, r28, 1
 cmpw r0, r12
 bne _tmArmorLocalNext
+srw r0, r30, r28
+andi. r0, r0, 1
+beq _tmArmorLayer
+; a piece being tried on: a part still showing something else is asked for it (loads)
+cmpwi r24, 0
+bne _tmArmorLocalNext
+slwi r12, r28, 2
+add r12, r12, r29
+lwz r25, 0x3D8(r12)
+slwi r3, r28, 4
+add r3, r3, r29
+addi r3, r3, 0x358
+mr r4, r29
+bl _tmModel
+mr r26, r3
+bl _tmLoadsAs
+cmplw r25, r3
+beq _tmArmorLocalNext
+mr r3, r31
+mr r4, r28
+mr r5, r26
+li r6, 0
+bl 0x02874088
+b _tmArmorLocalNext
+_tmArmorLayer:
 cmpwi r24, 0
 bne _tmArmorDye
 ; a part showing the real piece (set while the hunter wasn't the local one yet: loads) is asked for the look
@@ -1583,7 +2284,11 @@ bne _tmWeaponDone
 mr r30, r3
 b _tmWeaponDone
 _tmWeaponLocal:
-; the local hunter: the set's weapon, if it is of the type worn
+; the local hunter: the set's weapon, if it is of the type worn and the one worn isn't being tried on
+mr r4, r31
+bl _tmWeaponAsIs
+cmpwi r3, 0
+bne _tmWeaponDone
 li r3, 0
 bl _tmSetEntry
 mr. r28, r3

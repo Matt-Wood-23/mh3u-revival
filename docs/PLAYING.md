@@ -94,6 +94,8 @@ Cap before; same pack, same folder.
 | The hammer golf swing out of the Spinning Bludgeon can't be done, on land or underwater | works again |
 | Pierce shots, Normal S Lv3 and Pierce arrows land fewer hits; Arc Shot lands one too many | the same hits as at 30 fps |
 | Alatreon's running turn plays twice as fast | normal speed |
+| The low-air beep underwater comes every second instead of every two | every two seconds |
+| Turning your hunter in the item box and Smithy previews is twice as fast | normal speed |
 
 60 fps also halves input lag: the game takes about 6 frames to react to a button, about 200 ms at 30 fps and 100 ms
 at 60.
@@ -132,10 +134,11 @@ item box screen ([Cha-Cha's README](https://github.com/Matt-Wood-23/Cha-Cha-MH3U
 3. In Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → Transmog*: tick it, click its name, and pick
    the set's number under *Active preset*. Restart the game.
 
-Pieces the set doesn't have keep your real look. The set's weapon shows only while you wear a weapon of the same type.
+Any set works, also a Gunner set on a Blademaster and the other way round. Pieces the set doesn't have keep your real look. The set's weapon shows only while you wear a weapon of the same type.
 Changes to the set show the next time you equip something or change area. To recolour the look, recolour the set's
 piece: put it on, *Change Appearance → Change Armor Pigment*, then your real gear again. On the status page, layered
-pieces show the look's name in light blue.
+pieces show the look's name in light blue. Gear you try on at the Smithy, or put on in the Equip screen, shows as
+itself until you leave that screen.
 
 Online, players with this pack or Cha-Cha's Transmog see your look; everyone else sees your real armor in the look's
 colours. It needs the game's latest update (v32 for US and EU, v96 for Japan).

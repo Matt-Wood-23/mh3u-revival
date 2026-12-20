@@ -32,6 +32,24 @@ moduleMatches = 0x9D2F15E5
 0x0273865C = .uint $buffHold
 0x0273873C = .uint $buffHold
 
+; Low-air beep underwater (sound 0xE6): the HUD player record's update (fn 0x02736F60) counts u8 record+0x190 up once
+; per FRAME and beeps past the limit: 0x3C while air is 1-25 (61 frames: 2.03 s at 30, 1.02 s at 60), 0x1E with no air
+; (31 frames); above 25 air the counter waits at 0x3C, so the first beep comes at once. Limits scaled per preset: 60 ->
+; 0x79 / 0x3D (122 / 62 frames), 45 -> 0x5A / 0x2D. The air itself drains right at every rate. Found 2026-12-20.
+0x0273708C = .uint $airLow
+0x027370AC = .uint $airNone
+0x0273711C = .uint $airReady
+
+; Turning your hunter in the item box's previews (box menu, Equip, Change Appearance; all share fn 0x021F0C34): while
+; the left stick is held, the hunter's angle (pad block +0x180, 0x10000 = a full turn) moves 0x400 per FRAME: 169
+; degrees a second at 30, 338 at 60 (929 measured at 165 in Cha-Cha, 2026-12-20). Step scaled per preset: 60 ->
+; 0x200, 45 -> 0x2AB.
+0x021F0C78 = .uint $turnL
+0x021F0C98 = .uint $turnR
+; The Smithy's equipment display turns the hunter the same way (fn 0x021CDB24, pad block +0xB4, a u16).
+0x021CDB68 = .uint $turnL
+0x021CDB88 = .uint $turnR
+
 ; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F638 @0x0287F998; underwater act
 ; 0x36 -> 0x38, fn 0x028812D8 @0x02881638). At each spin-loop end (motion-window gate) the game does
 ; S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then installs the golf move list (land 0x102AD8B4,
@@ -525,6 +543,24 @@ moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 0x027385D4 = .uint $buffHold
 0x027386B4 = .uint $buffHold
 
+; Low-air beep underwater (sound 0xE6): the HUD player record's update (fn 0x02736ED8) counts u8 record+0x190 up once
+; per FRAME and beeps past the limit: 0x3C while air is 1-25 (61 frames: 2.03 s at 30, 1.02 s at 60), 0x1E with no air
+; (31 frames); above 25 air the counter waits at 0x3C, so the first beep comes at once. Limits scaled per preset: 60 ->
+; 0x79 / 0x3D (122 / 62 frames), 45 -> 0x5A / 0x2D. The air itself drains right at every rate. Found 2026-12-20.
+0x02737004 = .uint $airLow
+0x02737024 = .uint $airNone
+0x02737094 = .uint $airReady
+
+; Turning your hunter in the item box's previews (box menu, Equip, Change Appearance; all share fn 0x021F0BAC): while
+; the left stick is held, the hunter's angle (pad block +0x180, 0x10000 = a full turn) moves 0x400 per FRAME: 169
+; degrees a second at 30, 338 at 60 (929 measured at 165 in Cha-Cha, 2026-12-20). Step scaled per preset: 60 ->
+; 0x200, 45 -> 0x2AB.
+0x021F0BF0 = .uint $turnL
+0x021F0C10 = .uint $turnR
+; The Smithy's equipment display turns the hunter the same way (fn 0x021CDA9C, pad block +0xB4, a u16).
+0x021CDAE0 = .uint $turnL
+0x021CDB00 = .uint $turnR
+
 ; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F5B0 @0x0287F910; underwater act
 ; 0x36 -> 0x38, fn 0x02881250 @0x028815B0). At each spin-loop end (motion-window gate) the game does
 ; S+0x90 += *[S+0x98] (= delta x 0.5: 1.0 at 30 fps, 0.5 at 60), then installs the golf move list (land 0x102AD8B4,
@@ -1008,6 +1044,24 @@ moduleMatches = 0x348600A0
 ; 2026-10-29 (reload 41 measured 0.697 s per icon on screen at 60 fps).
 0x02738244 = .uint $buffHold
 0x02738324 = .uint $buffHold
+
+; Low-air beep underwater (sound 0xE6): the HUD player record's update (fn 0x02736B48) counts u8 record+0x190 up once
+; per FRAME and beeps past the limit: 0x3C while air is 1-25 (61 frames: 2.03 s at 30, 1.02 s at 60), 0x1E with no air
+; (31 frames); above 25 air the counter waits at 0x3C, so the first beep comes at once. Limits scaled per preset: 60 ->
+; 0x79 / 0x3D (122 / 62 frames), 45 -> 0x5A / 0x2D. The air itself drains right at every rate. Found 2026-12-20.
+0x02736C74 = .uint $airLow
+0x02736C94 = .uint $airNone
+0x02736D04 = .uint $airReady
+
+; Turning your hunter in the item box's previews (box menu, Equip, Change Appearance; all share fn 0x021F1224): while
+; the left stick is held, the hunter's angle (pad block +0x180, 0x10000 = a full turn) moves 0x400 per FRAME: 169
+; degrees a second at 30, 338 at 60 (929 measured at 165 in Cha-Cha, 2026-12-20). Step scaled per preset: 60 ->
+; 0x200, 45 -> 0x2AB.
+0x021F1268 = .uint $turnL
+0x021F1288 = .uint $turnR
+; The Smithy's equipment display turns the hunter the same way (fn 0x021CE2D8, pad block +0xB4, a u16).
+0x021CE31C = .uint $turnL
+0x021CE33C = .uint $turnR
 
 ; Hammer golf swing out of the Spinning Bludgeon (land act 0x18 -> 0x1A, fn 0x0287F0C8 @0x0287F428; underwater act
 ; 0x36 -> 0x38, fn 0x02880D68 @0x028810C8). At each spin-loop end (motion-window gate) the game does

@@ -977,6 +977,13 @@ STRINGS = {
         "es": "Cha-Cha ya está actualizado.",
         "ja": "Cha-Chaを最新にしました。",
     },
+    "[Events] No save yet. Keep this window open until the game's title screen: the event quests are added when the game makes its save.": {
+        "fr": "[Events] Pas encore de sauvegarde. Gardez cette fenêtre ouverte jusqu'à l'écran-titre du jeu : les quêtes d'événement seront ajoutées quand le jeu créera sa sauvegarde.",
+        "de": "[Events] Noch kein Spielstand. Lass dieses Fenster bis zum Titelbildschirm des Spiels offen: Die Event-Quests werden hinzugefügt, sobald das Spiel seinen Spielstand anlegt.",
+        "it": "[Events] Nessun salvataggio per ora. Tieni aperta questa finestra fino alla schermata del titolo del gioco: le missioni evento vengono aggiunte quando il gioco crea il salvataggio.",
+        "es": "[Events] Todavía no hay partida guardada. Deja esta ventana abierta hasta la pantalla de título del juego: las misiones de evento se añaden cuando el juego crea su partida.",
+        "ja": "[Events] セーブデータがまだありません。ゲームのタイトル画面が出るまで、このウィンドウを開いたままにしてください。ゲームがセーブデータを作成すると、イベントクエストが追加されます。",
+    },
     "[Events] Cha-Cha is open; close it to update its event quests.": {
         "fr": "[Events] Cha-Cha est ouvert ; fermez-le pour mettre à jour ses quêtes d'événement.",
         "de": "[Events] Cha-Cha ist geöffnet; schließe es, um seine Event-Quests zu aktualisieren.",

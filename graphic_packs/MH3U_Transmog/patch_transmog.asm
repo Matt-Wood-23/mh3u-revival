@@ -90,8 +90,14 @@ mtlr r0
 addi r1, r1, 0x20
 blr
 
-; r3 = model -> r3 = the model armorUpdate loads for it (0x40, 0xC8-0xCE, 0xD0 load as model 1)
+; r3 = model -> r3 = the model armorUpdate loads for it (0x40, 0xC8-0xCE, 0xD0 load as model 1,
+; unless the MH3G Exclusive Gear pack took that check out: a nop there)
 _tmLoadsAs:
+lis r12, 0x0287
+lwz r0, 17484(r12)
+lis r12, 0x6000
+cmplw r0, r12
+beq _tmLoadsSame
 cmplwi r3, 0x40
 beq _tmLoadsOne
 cmplwi r3, 0xC8
@@ -105,8 +111,14 @@ li r3, 1
 _tmLoadsSame:
 blr
 
-; r3 = weapon model number, r4 = weapon type -> r5 = 1 if the loader treats it as missing (r3 kept)
+; r3 = weapon model number, r4 = weapon type -> r5 = 1 if the loader treats it as missing (r3 kept); none is while the
+; MH3G Exclusive Gear pack has the weapons on (a nop in that check)
 _tmMissing:
+lis r12, 0x0284
+lwz r0, 25960(r12)
+lis r12, 0x6000
+cmplw r0, r12
+beq _tmMissingNo
 li r5, 1
 cmpwi r4, 7
 bne _tmMissingLs
@@ -954,8 +966,14 @@ mtlr r0
 addi r1, r1, 0x20
 blr
 
-; r3 = model -> r3 = the model armorUpdate loads for it (0x40, 0xC8-0xCE, 0xD0 load as model 1)
+; r3 = model -> r3 = the model armorUpdate loads for it (0x40, 0xC8-0xCE, 0xD0 load as model 1,
+; unless the MH3G Exclusive Gear pack took that check out: a nop there)
 _tmLoadsAs:
+lis r12, 0x0287
+lwz r0, 17348(r12)
+lis r12, 0x6000
+cmplw r0, r12
+beq _tmLoadsSame
 cmplwi r3, 0x40
 beq _tmLoadsOne
 cmplwi r3, 0xC8
@@ -969,8 +987,14 @@ li r3, 1
 _tmLoadsSame:
 blr
 
-; r3 = weapon model number, r4 = weapon type -> r5 = 1 if the loader treats it as missing (r3 kept)
+; r3 = weapon model number, r4 = weapon type -> r5 = 1 if the loader treats it as missing (r3 kept); none is while the
+; MH3G Exclusive Gear pack has the weapons on (a nop in that check)
 _tmMissing:
+lis r12, 0x0284
+lwz r0, 25824(r12)
+lis r12, 0x6000
+cmplw r0, r12
+beq _tmMissingNo
 li r5, 1
 cmpwi r4, 7
 bne _tmMissingLs

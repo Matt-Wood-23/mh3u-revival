@@ -13,7 +13,6 @@ STDLIB ONLY (the launcher freezes to one exe).
 """
 import re
 import struct
-from pathlib import Path
 
 TITLE_MAX, OBJECTIVE_MAX = 0x1D, 0x3D
 PREFIXES = ("U", "E")                    # the pack's US and EU groups
@@ -169,7 +168,7 @@ def collect(qdir):
     table = {}
     if qdir is not None:
         for sub in ("eu", "us"):
-            d = Path(qdir) / sub
+            d = qdir / sub
             if not d.is_dir():
                 continue
             for p in sorted(d.glob("q_[0-9]*.quest")):

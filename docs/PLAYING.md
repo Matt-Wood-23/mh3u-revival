@@ -72,6 +72,9 @@ With **Add the official event quests** ticked, **Save + Play** puts these in you
 - the 28 event quests and 10 Arena Challenge quests Capcom used to offer as downloads. They're copied from your own
   game's files, so nothing from the game is downloaded.
 
+No save yet? Press **Save + Play** and keep the launcher open until the game's title screen: it adds the quests as
+soon as the game has made its save. If you closed it too early, they're added the next time you press **Save + Play**.
+
 On the Japanese game you get this project's event quests, in English: it doesn't read the save's event packs, so
 the launcher puts them in the cross-version event quest fix pack instead. Online, event quests come from the room's
 host, so only the host needs them.
@@ -106,10 +109,9 @@ comparing).
 **The bundle has it on at 60.** To change it: in Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods →
 FPS Normalization*, pick a preset, then restart the game. Untick it to play without it.
 
-**For your own Cemu:** download
-[MH3U_FPS_Normalization.zip](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest/download/MH3U_FPS_Normalization.zip),
-open *File → Open Cemu folder*, and unzip it into the `graphicPacks` folder there (create it if it's missing), so you
-have `graphicPacks\MH3U_FPS_Cap\rules.txt`. Then switch it on as above.
+**For your own Cemu:** the pack comes with the bundle. Copy `MH3U_FPS_Cap` from the bundle's `portable\graphicPacks`
+folder into your Cemu's `graphicPacks` folder (*File → Open Cemu folder*; create it if it's missing), then switch it on
+as above. The other packs work the same way.
 
 It needs the game's latest update (v32 for US and EU, v96 for Japan). Each player chooses for themselves online. Known
 issues at 60: some hit reactions (probably roars or tremors) push you back about twice as far, and a few Arzuros and
@@ -125,13 +127,11 @@ Your hunter wears the look of one of your Equipment Sets while keeping the stats
 skills and resistances stay your real gear's. On Cemu it is this graphic pack; Cha-Cha has it as a mod with its own
 item box screen ([Cha-Cha's README](https://github.com/Matt-Wood-23/Cha-Cha-MH3U-Revival#gameplay-mods-each-one-a-switch)).
 
-1. Download
-   [MH3U_Transmog.zip](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest/download/MH3U_Transmog.zip), open
-   *File → Open Cemu folder* and unzip it into the `graphicPacks` folder there (create it if it's missing), so you
-   have `graphicPacks\MH3U_Transmog\rules.txt`.
-2. In the game, register the look as an Equipment Set: at the item box, put that armor on, then *Equipment Sets →
+The pack is in the bundle, switched off.
+
+1. In the game, register the look as an Equipment Set: at the item box, put that armor on, then *Equipment Sets →
    Register Equipment*. Then put your real gear back on.
-3. In Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → Transmog*: tick it, click its name, and pick
+2. In Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → Transmog*: tick it, click its name, and pick
    the set's number under *Active preset*. Restart the game.
 
 Any set works, also a Gunner set on a Blademaster and the other way round. Pieces the set doesn't have keep your real look. The set's weapon shows only while you wear a weapon of the same type.
@@ -142,6 +142,29 @@ itself until you leave that screen.
 
 Online, players with this pack or Cha-Cha's Transmog see your look; everyone else sees your real armor in the look's
 colours. It needs the game's latest update (v32 for US and EU, v96 for Japan).
+
+## Ultrawide (optional)
+
+Renders the game wider than 16:9 instead of stretching it: the HUD sits at the screen edges, and menus stay 16:9 in the
+middle. The pack is in the bundle, switched off. In Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Graphics →
+Ultrawide*: tick it, pick your monitor's resolution and restart the game. Turn off the community Resolution pack while it's
+on, and set Cemu's scaling to *Keep aspect ratio*. Cha-Cha has its own Aspect Ratio setting.
+
+## MH3G Exclusive Gear
+
+47 crossover armor pieces only the Japanese game let you forge, at the Smithy of the US and European game, with English
+names. It's on in the bundle and in Cha-Cha. Each set needs a ticket from an event quest; with *Add the official event
+quests* ticked, the launcher puts those quests in your save. Which quest gives which ticket:
+[MH3G Exclusive Gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear#armor).
+
+- **Weapons:** the seven crossover weapons are a [separate download](https://github.com/Matt-Wood-23/mh3g-exclusive-gear#install-the-weapons).
+  Without it, leave the pack on *Armor only*: the weapons would be invisible.
+- **Online:** players who have it on see the gear on each other. Everyone else sees Leather armor and iron weapons.
+- **To switch it off:** in Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → MH3G Exclusive Gear*; in
+  Cha-Cha, *DLC → Mods*. The launcher then takes its ticket quests out again. Gear you made stays in your box, but is
+  called "DUMMY" and looks like Leather until it's back on.
+
+It needs the game's latest update (v32).
 
 ## Cemu Enhanced (optional, experimental)
 

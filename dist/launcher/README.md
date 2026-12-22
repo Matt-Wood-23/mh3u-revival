@@ -2,8 +2,8 @@
 
 A single tkinter window — the **primary entry point** of the all-in-one bundle — with
 dead-simple **JOIN** / **HOST** buttons for non-technical friends, replacing the old
-two-batch flow (`PLAY MH3U ONLINE.bat` + `HOST_MH3U.bat`). It is **stdlib-only** so it
-freezes to a self-contained `MH3U_Online.exe` and drops into the bundle root next to
+two-batch flow (`PLAY MH3U ONLINE.bat` + `HOST_MH3U.bat`). It needs only the
+standard library plus `zstandard` (to read `.wua` games), so it freezes to a self-contained `MH3U_Online.exe` and drops into the bundle root next to
 `Cemu_release.exe` and `server.exe`. (The join batch still ships, renamed
 `If antivirus blocks the launcher - JOIN.bat`, as a fallback for when AV quarantines the
 unsigned exe.)
@@ -31,10 +31,17 @@ showing the bundle version and update state.
   by hand) gets no quests, and quests the launcher put there move out. It closes up any pack
   it changes, since the game stops reading a pack early when there's an empty slot in it.
   Capcom's are copied from the player's own game (`content\nativeCafe\quest\us`, found in
-  Cemu's mlc01, recently launched games or Game Paths; unpacked games only), so nothing
+  Cemu's mlc01, recently launched games or Game Paths, or where Cha-Cha finds its game; an
+  unpacked game or a `.wua`, read by `wua_files.py`), so nothing
   from the game ships with the bundle. They are exactly what the download servers (Capcom's,
-  now the goshawk replacements) offered for US/EU. The 9 collab quests (DUMMY in the Western
-  files) are left out; quests a player already has, e.g. from the old downloads, are left alone;
+  now the goshawk replacements) offered for US/EU. The collab quests that are DUMMY in the
+  Western files are left out, except the ticket quests of the MH3G Exclusive Gear: while that gear is on for the save
+  (Cemu pack or Cha-Cha mod, both on by default), `gear_quests.py` makes them from the player's own files with our
+  English texts, six for the armor and three more once the weapons are installed. Switching the gear off takes them out
+  again. Quests a player already has, e.g. from the old downloads, are left alone.
+  A save is left alone while its game is open, except on a first start: with no save yet, the
+  launcher waits for the game to make its files and adds the quests then, at the title
+  (`add_quests_to_first_save`; keep the launcher open, or the next Save + Play adds them);
 - before launching: rebuilds the name tables of the cross-version event quest fix
   (`portable\graphicPacks\MH3U_EventQuestFix`, see `eventfix_names.py`) from the same
   game files, and makes sure that pack is switched on in `portable\settings.xml`;
@@ -175,8 +182,8 @@ python build_launcher.py --stamp v0.1.7-beta   # also writes dist/version.txt
 ```
 
 Uses PyInstaller onefile + `--noconsole` + UPX, mirroring how `server.exe` is
-frozen in `dist_build/pyi/server.spec`. Because the launcher is stdlib-only, no
-`hiddenimports` / `collect_all` are needed (tkinter is picked up by PyInstaller's
+frozen in `dist_build/pyi/server.spec`. The launcher needs `pip install zstandard`
+(it reads `.wua` games; the build stops without it), but no `hiddenimports` / `collect_all` are needed (tkinter is picked up by PyInstaller's
 built-in hooks).
 
 ## Bundle integration
@@ -192,9 +199,10 @@ to the bundle's `portable/graphicPacks/MH3U_EventQuestFix/`. Never ship a copy t
 launcher has filled in: that one holds the game's quest text. `dist/bundle_settings.xml`
 already lists the pack as switched on.
 
-Copy `graphic_packs/MH3U_FPS_Cap/` to `portable/graphicPacks/MH3U_FPS_Cap/` too.
-`dist/bundle_settings.xml` switches it on with the 60 FPS preset (players can change it; the
-launcher doesn't force it on).
+Copy the other packs in `graphic_packs/` to `portable/graphicPacks/` too. `dist/bundle_settings.xml`
+switches `MH3U_FPS_Cap` on with the 60 FPS preset. `MH3U_ExclusiveGear` is on through `default = true` in its own
+`rules.txt` (without the weapons' files, which are a separate download). `MH3U_Transmog` and `MH3U_Ultrawide` stay off.
+Players can change all of these; the launcher forces none of them.
 
 ## Self-test
 

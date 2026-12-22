@@ -2,9 +2,10 @@
 """Freeze launcher.py into a self-contained MH3U_Online.exe.
 
 Mirrors the conventions in e:\\mh3ureversing\\dist_build\\pyi (that's how
-server.exe is frozen): PyInstaller onefile, UPX on, no console. The launcher is
-STDLIB-ONLY, so there are NO hidden-imports / collect_all calls like the server
-spec needs — tkinter is bundled automatically by PyInstaller's own hooks.
+server.exe is frozen): PyInstaller onefile, UPX on, no console. The launcher needs
+one package besides the standard library, zstandard (pip install zstandard), to read
+.wua games; PyInstaller finds it by itself, like tkinter, so there are NO
+hidden-imports / collect_all calls like the server spec needs.
 
 Usage:
     python build_launcher.py            # build MH3U_Online.exe into ./dist
@@ -26,6 +27,7 @@ NAME = "MH3U_Online"
 
 
 def build():
+    import zstandard            # noqa: F401 (without it the exe would skip .wua games silently)
     # Match the server build: onefile, windowed (no console), UPX on.
     cmd = [
         sys.executable, "-m", "PyInstaller",

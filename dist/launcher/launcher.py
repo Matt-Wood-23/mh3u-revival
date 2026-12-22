@@ -27,6 +27,7 @@ import sys
 import json
 import hashlib
 import html
+import itertools
 import secrets
 import shutil
 import struct
@@ -47,8 +48,13 @@ except ImportError:
     LANGUAGES, STRINGS = (("en", "English"),), {}
 try:                    # quest names for the event quest fix (optional, like the texts)
     import eventfix_names
+    import gear_quests
 except ImportError:
-    eventfix_names = None
+    eventfix_names = gear_quests = None
+try:                    # reads games kept as a .wua (optional, like the texts)
+    import wua_files
+except ImportError:
+    wua_files = None
 _lang = "en"
 
 
@@ -532,6 +538,7 @@ def target_packs(no):
     return (CHALLENGE_PACK,) if no in CHALLENGE_NOS else EVENT_PACKS
 EVENT_TITLES = ("10118300", "10117200")          # US, EU (the JP game: install_jp_event_quests)
 PACK_HEADER, PACK_SLOT, PACK_DATA, PACK_NAME, PACK_SLOTS = 0x28, 0x2010, 0x2000, 16, 20
+PACK_FILE = 0x29024                             # the whole file: unused bytes follow the slots
 PACK_NAME_HASH = 0x14                           # header offset of the file-name hash
 
 
@@ -689,6 +696,26 @@ def _compact(pack):
     return {old: new for new, old in enumerate(used)}
 
 
+def _is_placeholder(rec):
+    """A Western quest record titled DUMMY (an unused collab quest)."""
+    n = int.from_bytes(rec[8:12], "little")
+    return rec[:4] == b"QTDS" and bytes(rec[12:12 + n]).upper().startswith(b"DUMMY")
+
+
+def _title_placeholder(packs, skipped, owned, no, rec):
+    """The player's own copy of quest `no`, if it's the DUMMY placeholder, becomes `rec` (the
+    same quest with texts). It stays the player's: the launcher never removes it. Returns 1 if
+    changed, else 0."""
+    for name in target_packs(no):
+        for i in range(PACK_SLOTS if name in packs and name not in skipped else 0):
+            slot = _slot(packs[name], i)
+            if f"{name}/{i}" not in owned and _is_placeholder(slot) and quest_record_no(slot) == no:
+                o = PACK_HEADER + i * PACK_SLOT
+                packs[name][o:o + PACK_SLOT] = _slot_record(rec, no)
+                return 1
+    return 0
+
+
 def sync_event_packs(save_dir, quests, owned, keep=()):
     """Bring one save folder's packs in line with `quests` ({number: record}).
     `owned` ({"quest3/0": {"no", "sha256"}}) says which slots the launcher wrote; it's
@@ -771,7 +798,9 @@ def sync_event_packs(save_dir, quests, owned, keep=()):
                 theirs[name].add(quest_record_no(_slot(packs[name], i)))
     for no in sorted(set(quests) - placed):
         if any(no in theirs[p] for p in target_packs(no)):
-            if no not in GAME_EVENT_NOS + CHALLENGE_NOS:   # Capcom's: many have the old downloads
+            if no in GEAR_NOS:                       # theirs, but give a DUMMY copy its texts
+                updated += _title_placeholder(packs, skipped, owned, no, quests[no])
+            elif no not in GAME_EVENT_NOS + CHALLENGE_NOS:   # Capcom's: many have the old downloads
                 notes.append(T("quest {no} is already in your packs (not added by the launcher); "
                                "left alone", no=no))
             continue
@@ -843,38 +872,150 @@ def settings_entries(text, tag):
 def find_west_game(root):
     """The quest folder of a US or EU game this bundle's Cemu or Cha-Cha knows about, or
     None. Looks in Cemu's own mlc01, then the recently launched games, then the Game Paths
-    (two folders deep), then Cha-Cha's game folders. Only unpacked games count (code/
-    content/meta folders, not .wua/.wud files)."""
-    for c in _cemu_game_candidates(root) + chacha_game_folders(root):
-        if str(c).lower().endswith(".wua"):
+    (two folders deep), then where Cha-Cha looks. An unpacked game (code, content and meta
+    folders) comes before a .wua, whose folder is a WuaPath: use its / and read_bytes()."""
+    files = []
+    for c in itertools.chain(_cemu_game_candidates(root), chacha_game_places(root)):
+        if os.path.isfile(c):
+            files.append(c)
             continue
-        qdir = Path(c) / "content" / "nativeCafe" / "quest"
+        qdir = c / "content" / "nativeCafe" / "quest"
         tid, _ = meta_title(c)
         if tid and tid[:8] == "00050000" and tid[8:] in WEST_GAME_TITLES and qdir.is_dir():
+            return qdir
+    for f in files:
+        qdir = wua_quest_folder(f)
+        if qdir is not None:
             return qdir
     return None
 
 
-def chacha_game_folders(root):
-    """Cha-Cha's game folders: its config.ini game lines and "game" folders, each with the
-    folders inside it (one "game" folder may hold the game and its update)."""
+def wua_quest_folder(path):
+    """The quest folder of the US or EU game in a .wua, or None."""
+    if wua_files is None or wua_files.zstandard is None:
+        return None
+    try:
+        for title in wua_files.WuaPath(wua_files.Wua(path)).iterdir():
+            tid, qdir = title.name.lower(), title / "content/nativeCafe/quest"
+            if tid[:8] == "00050000" and tid[8:16] in WEST_GAME_TITLES and qdir.is_dir():
+                return qdir
+    except OSError:
+        pass
+    return None
+
+
+def chacha_game_places(root):
+    """Where Cha-Cha looks for its game, as it does itself (its runtime/fs/game_image.cpp): its
+    "game" folders and config.ini game lines. Yields each .wua and each game or update folder;
+    a line may also name a game's code/x.rpx, or a folder with games up to four levels down."""
     root = Path(root)
     tops = [root / CHACHA_DIR / "game", root / CHACHA_DATA_REL / "game"]
+    tops += [w for t in tops for w in sorted(t.glob("*.wua"))]
     try:
-        tops += [Path(v) for v in chacha_game_lines(
+        tops += [root / CHACHA_DIR / v for v in chacha_game_lines(
             (root / CHACHA_CONFIG_REL).read_text(encoding="utf-8", errors="replace"))]
     except OSError:
         pass
-    out = []
+    left = 5000                              # folders to look at: someone may name a whole drive
     for t in tops:
-        if not t.is_dir():
+        if os.path.isfile(t):
+            yield t.parent.parent if t.suffix.lower() in (".rpx", ".elf") else t
             continue
-        out.append(t)
+        level = [t]
+        for depth in range(5):
+            deeper = []
+            for d in level:
+                left -= 1
+                if left < 0:
+                    return
+                if meta_title(d)[0]:
+                    yield d
+                elif depth < 4:
+                    try:
+                        deeper += [e for e in sorted(d.iterdir()) if os.path.isdir(e)]
+                    except OSError:
+                        pass
+            level = deeper
+
+
+# The ticket quests for the MH3G collab gear (gear_quests.py): only for a save whose game has
+# that gear switched on, since the tickets are "DUMMY" items without it.
+GEAR_NOS = gear_quests.ALL_NOS if gear_quests else ()
+GEAR_PACK = "MH3U_ExclusiveGear"                           # the Cemu pack; its preset picks the weapons
+GEAR_MOD_KEY = "exclusive_gear"                         # Cha-Cha's mods.ini
+GEAR_WEAPON_FILES = tuple(os.path.join("nativeCafe", "arc", "weapon", "mod", *f.split("/"))
+                          for f in ("w00/w00_55.arc", "w02/w02_51.arc", "w07/w07_46.arc",
+                                    "w07/w07_47.arc", "w11/w11_51.arc"))
+
+
+def chacha_has_gear(root):
+    """True if the installed Cha-Cha has the gear mod, which starts switched on. An older one
+    (before v0.3.0-revival.11) doesn't: the tickets would be "DUMMY" items there."""
+    try:
+        return b"\0%s\0" % GEAR_MOD_KEY.encode() in (Path(root) / CHACHA_DIR / CHACHA_EXE).read_bytes()
+    except OSError:
+        return False
+
+
+def pack_default_on(rules):
+    """True if a graphic pack's rules.txt text says `default = true`: Cemu then has the pack on
+    while settings.xml doesn't list it, and lists it as disabled once the player unticks it."""
+    head = re.search(r"\[Definition\]([^\[]*)", rules, re.I)
+    return bool(head and re.search(r"(?mi)^\s*default\s*=\s*(?:true|1)\s*$", head.group(1)))
+
+
+def gear_switched_on(root, save):
+    """(armor, weapons): is the collab gear on in the game this save belongs to? Both games have
+    the armor on until the player switches it off, so "not in the settings yet" means on."""
+    root = Path(root)
+    if save_is_chacha(root, save):
+        mods = root / CHACHA_DATA_REL / "mods"
         try:
-            out += [e for e in sorted(t.iterdir()) if e.is_dir()][:50]
+            text = (mods / "mods.ini").read_text(encoding="utf-8", errors="replace")
         except OSError:
-            pass
-    return out
+            text = ""
+        said = re.search(r"(?m)^\s*%s\s*=\s*(\d+)" % GEAR_MOD_KEY, text)
+        on = int(said.group(1)) > 0 if said else chacha_has_gear(root)
+        weapons = any(all((d / f).is_file() for f in GEAR_WEAPON_FILES)
+                      for d in (mods / "MH3U_ExclusiveGear" / "content", mods / "content"))
+        return on, on and weapons
+    try:
+        rules = (root / PACKS_REL / GEAR_PACK / "rules.txt").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False, False
+    try:
+        text = (root / CEMU_SETTINGS_REL).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    entry = pack_entries(text).get(f"graphicpacks/{GEAR_PACK.lower()}/rules.txt")
+    if entry is None:
+        on = pack_default_on(rules)
+    else:
+        on = not re.search(r'disabled="true"', entry.split(">", 1)[0], re.I)
+    if not on:
+        return False, False
+    picked = re.search(r"<preset>([^<]*)</preset>", entry or "")     # none = the pack's first preset
+    if picked:
+        weapons = "weapons" in picked.group(1).lower()
+    else:
+        weapons = bool(re.search(r"(?m)^\$weapons\s*=\s*1", rules.split("[Preset]")[0]))
+    return True, weapons and all((root / PACKS_REL / GEAR_PACK / "content" / f).is_file() for f in GEAR_WEAPON_FILES)
+
+
+def gear_event_quests(root, save, qdir):
+    """The ticket quests for this save, from the player's own game: {} while the gear is off."""
+    armor, weapons = gear_switched_on(root, save)
+    if not armor or qdir is None or gear_quests is None:
+        return {}
+
+    def read(no):
+        for sub in ("us", "eu"):
+            try:
+                return (qdir / sub / f"q_{no:05d}.quest").read_bytes()
+            except OSError:
+                pass
+        return b""
+    return gear_quests.gear_quests(read, weapons)
 
 
 def game_event_quests(qdir):
@@ -886,7 +1027,7 @@ def game_event_quests(qdir):
     for no in GAME_EVENT_NOS + CHALLENGE_NOS:
         for sub in ("us", "eu"):
             try:
-                rec = (Path(qdir) / sub / f"q_{no:05d}.quest").read_bytes()
+                rec = (qdir / sub / f"q_{no:05d}.quest").read_bytes()
             except OSError:
                 continue
             n = int.from_bytes(rec[8:12], "little") if len(rec) >= 12 else 0
@@ -1202,9 +1343,19 @@ def install_event_quests(root, log=print, fetch=True):
         except OSError as e:
             log(T("[Events] Couldn't write the event quests for the Japanese game ({err}).",
                   err=e))
-    if not saves:
-        return
-    game = game_event_quests(find_west_game(root))
+    if saves:
+        with _EVENTS_LOCK:
+            put_quests_in_saves(root, saves, official, log)
+
+
+_EVENTS_LOCK = threading.Lock()     # Save + Play and add_quests_to_first_save may overlap
+
+
+def put_quests_in_saves(root, saves, official, log=print):
+    """Capcom's event quests, the `official` ones (load_event_quests) and the gear's ticket
+    quests into these save folders' packs. The state file remembers which are the launcher's."""
+    qdir = find_west_game(root)
+    game = game_event_quests(qdir)
     if not game:
         log(T("[Events] Couldn't find your US/EU game's files, so Capcom's event quests "
               "weren't added this time."))
@@ -1228,8 +1379,11 @@ def install_event_quests(root, log=print, fetch=True):
                      and event_number_ok(i["no"])}
         if not game:                # game not found this time: Capcom's quests stay
             keep |= set(GAME_EVENT_NOS + CHALLENGE_NOS)
+            if gear_switched_on(root, save)[0]:
+                keep |= set(GEAR_NOS)
+        gear = gear_event_quests(root, save, qdir)
         try:
-            added, updated, removed, notes = sync_event_packs(save, quests, owned, keep)
+            added, updated, removed, notes = sync_event_packs(save, {**quests, **gear}, owned, keep)
         except OSError as e:
             log(T("[Events] Couldn't update the event quests in {key} ({err}).", key=key, err=e))
             continue
@@ -1243,6 +1397,58 @@ def install_event_quests(root, log=print, fetch=True):
         state_path.write_text(json.dumps(state, indent=1), encoding="utf-8")
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------------------
+# A first start: no save to put event quests into yet
+#
+# The game makes its save files itself when it starts, before the title (on Cemu only after a
+# button press on its "GamePad has been detected" message): twelve blank ones and "system". It
+# makes them only if none of the twelve is there, so quest packs can't be put in place first.
+# But it reads quest1-quest4 only at a quest counter and doesn't write them when a hunter
+# saves, so the launcher adds the quests as soon as the files are made, with the game open.
+# ---------------------------------------------------------------------------
+def first_start(root, kind=None):
+    """True if the US/EU game about to start, on Cha-Cha (`kind`) or Cemu (None), has no save
+    yet: ask before it starts. Cha-Cha JP and the Japanese game on Cemu don't need one."""
+    if kind is CHACHA_JP:
+        return False
+    return not _saves_of(root, kind)
+
+
+def _saves_of(root, kind):
+    return [s for s in event_save_dirs(root) if save_is_chacha(root, s) == (kind is CHACHA)]
+
+
+def add_quests_to_first_save(root, kind=None, log=print, fetch=True, stop=lambda: False,
+                             limit=1800, settle=2.0):
+    """After first_start() and the start itself: wait until the game has made its save files
+    (all full size, unchanged for `settle` seconds), then add the event quests. Gives up after
+    `limit` seconds or when stop() says so (the next Save + Play adds them). True if added."""
+    root = Path(root)
+    if not (root / "portable" / "mlc01" / "usr" / "save" / "00050000" / JP_GAME_TITLE[8:]).is_dir():
+        log(T("[Events] No save yet. Keep this window open until the game's title screen: the event "
+              "quests are added when the game makes its save."))
+    end, last, since = time.monotonic() + limit, None, 0.0
+    while time.monotonic() < end and not stop():
+        saves, now = _saves_of(root, kind), []
+        try:
+            now = [(str(f), f.stat().st_size, f.stat().st_mtime_ns) for s in saves for f in s.iterdir()]
+            made = bool(saves) and all(
+                (s / "system").stat().st_size > 0
+                and all((s / p).stat().st_size == PACK_FILE for p in SAVE_PACKS)
+                for s in saves)
+        except OSError:                          # being written
+            made = False
+        if not made or now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= settle:
+            official = load_event_quests(root, fetch=fetch, log=log)
+            with _EVENTS_LOCK:
+                put_quests_in_saves(root, saves, official, log)
+            return True
+        time.sleep(min(0.5, settle))
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1397,61 +1603,26 @@ def apply_chacha_zip(zip_path, root, asset_id="", log=print, kind=None):
 
 def meta_title(folder):
     """(16-digit title id lowercased, title version) from an unpacked game or update
-    folder's meta/meta.xml, or (None, None)."""
-    try:
-        text = (Path(folder) / "meta" / "meta.xml").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None, None
-    tid = re.search(r"<title_id[^>]*>\s*([0-9A-Fa-f]{16})\s*<", text)
-    ver = re.search(r"<title_version[^>]*>\s*(\d+)\s*<", text)
-    return (tid.group(1).lower() if tid else None), (int(ver.group(1)) if ver else None)
+    folder's meta/meta.xml (when that's missing its code/app.xml, whose version
+    is hex), or (None, None)."""
+    for name, digits, base in (("meta/meta.xml", r"\d+", 10), ("code/app.xml", "[0-9A-Fa-f]+", 16)):
+        try:
+            text = (Path(folder) / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        tid = re.search(r"<title_id[^>]*>\s*([0-9A-Fa-f]{16})\s*<", text)
+        ver = re.search(r"<title_version[^>]*>\s*(%s)\s*<" % digits, text)
+        return (tid.group(1).lower() if tid else None), (int(ver.group(1), base) if ver else None)
+    return None, None
 
 
 def wua_titles(path):
     """The top folder names of a .wua (ZArchive) file, e.g. ['0005000010118300_v0',
     '0005000e10118300_v32'] (lowercased), or [] if it isn't one. Reads only the index."""
     try:
-        with open(path, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            if size < 144:
-                return []
-            f.seek(size - 144)
-            foot = f.read(144)
-            if int.from_bytes(foot[-4:], "big") != 0x169F52D6:
-                return []
-            sec = [(int.from_bytes(foot[i * 16:i * 16 + 8], "big"),
-                    int.from_bytes(foot[i * 16 + 8:i * 16 + 16], "big")) for i in range(6)]
-            (no, ns), (to, ts) = sec[2], sec[3]
-            if ns > (16 << 20) or ts > (64 << 20) or no + ns > size or to + ts > size:
-                return []
-            f.seek(no)
-            names = f.read(ns)
-            f.seek(to)
-            tree = f.read(ts)
-    except OSError:
+        return [t.name.lower() for t in wua_files.WuaPath(wua_files.Wua(path)).iterdir()]
+    except (OSError, AttributeError):                    # AttributeError: no wua_files module
         return []
-
-    def node(i):
-        e = tree[i * 16:i * 16 + 16]
-        return (int.from_bytes(e[0:4], "big"), int.from_bytes(e[4:8], "big"),
-                int.from_bytes(e[8:12], "big"))
-    if len(tree) < 16:
-        return []
-    tn, first, count = node(0)
-    if tn & 0x80000000 or (first + count) * 16 > len(tree):
-        return []
-    out = []
-    for i in range(first, first + count):
-        off = node(i)[0] & 0x7FFFFFFF
-        if off == 0x7FFFFFFF or off >= len(names):
-            continue
-        ln, p = names[off] & 0x7F, off + 1
-        if names[off] & 0x80 and p < len(names):
-            ln |= names[p] << 7
-            p += 1
-        out.append(names[p:p + ln].decode("ascii", "replace").lower())
-    return out
 
 
 def _cemu_game_candidates(root, titles=WEST_GAME_TITLES):
@@ -2114,6 +2285,15 @@ def _cemu_summary(text, root=None):
         name = path.split("/")[-2] if path.count("/") >= 2 else path
         presets = [html.unescape(p) for p in re.findall(r"<preset>(.*?)</preset>", entry, re.S)]
         on.append(name + (f" ({', '.join(presets)})" if presets else ""))
+    if root is not None:                          # on by default and never listed (pack_default_on)
+        listed = pack_entries(text)
+        for f in sorted((Path(root) / PACKS_REL).glob("MH3U_*/rules.txt")):
+            try:
+                if (f"graphicpacks/{f.parent.name.lower()}/rules.txt" not in listed
+                        and pack_default_on(f.read_text(encoding="utf-8", errors="replace"))):
+                    on.append(f.parent.name)
+            except OSError:
+                pass
     tex = "on" if re.search(r"<CustomTextures>.*?\|enabled\|1", text, re.S) else "off"
     return [f"Graphics API: {api}", "Graphic packs on: " + (", ".join(on) or "none"),
             f"Custom textures: {tex}"]
@@ -2585,6 +2765,53 @@ def _selftest():
         check((qd / JP_EVENT_LIST).read_bytes() == quest_list_xfs([20350])
               and (qd / "q_20350.quest").is_file(),
               "a bundle with no US/EU save still gets the JP event quests")
+        print("== a first start: event quests into the save the game makes ==")
+        blank = pack().ljust(PACK_FILE, b"\0")
+        for what, kind, rel in (("Cha-Cha", CHACHA, CHACHA_SAVE_REL), ("Cemu, US", None, CEMU_US_SAVE_REL),
+                                ("Cemu, EU", None, CEMU_EU_SAVE_REL)):
+            froot = tmp / ("first_" + re.sub(r"\W", "", what))
+            shutil.copytree(jcache, froot / EVENTS_CACHE_REL)
+            fsave = froot / rel
+            check(first_start(froot, kind) and not first_start(froot, CHACHA_JP), f"{what}: no save yet")
+            seen = []
+
+            def game():                              # its files one by one, each growing
+                time.sleep(0.2)
+                fsave.mkdir(parents=True)
+                (fsave / "system").write_bytes(b"s" * 100)
+                for n in SAVE_PACKS:
+                    with open(fsave / n, "wb") as f:
+                        f.write(blank[:1000])
+                        f.flush()
+                        time.sleep(0.15)
+                        f.write(blank[1000:])
+                    seen.append(quest_record_no(_slot((fsave / "quest3").read_bytes(), 0))
+                                if (fsave / "quest3").exists() else 0)
+            t = threading.Thread(target=game)
+            t.start()
+            lines = []
+            done = add_quests_to_first_save(froot, kind, log=lines.append, fetch=False, limit=20, settle=0.4)
+            t.join()
+            d3 = (fsave / "quest3").read_bytes()
+            check(done and 20350 not in seen and _slot(d3, 0) == _slot_record(jrec, 20350)
+                  and len(d3) == PACK_FILE, f"{what}: added once the files are complete, not before")
+            check("No save yet" in lines[0] and "1 added" in lines[-1] and not first_start(froot, kind),
+                  f"{what}: the log says so; the next start is a normal one")
+            files = {f.name: f.read_bytes() for f in fsave.iterdir()}
+            globals()["is_running"] = lambda exe: False
+            try:
+                install_event_quests(froot, log=lines.append, fetch=False)
+            finally:
+                globals()["is_running"] = running
+            check(files == {f.name: f.read_bytes() for f in fsave.iterdir()}, f"{what}: that start changes nothing")
+            shutil.rmtree(fsave)
+            fsave.mkdir()
+            (fsave / "quest1").write_bytes(pack())
+            t0 = time.monotonic()
+            check(not add_quests_to_first_save(froot, kind, log=lambda s: None, fetch=False, limit=0.6, settle=0.1)
+                  and not add_quests_to_first_save(froot, kind, log=lambda s: None, stop=lambda: True)
+                  and time.monotonic() - t0 < 5 and (fsave / "quest1").read_bytes() == pack(),
+                  f"{what}: unfinished files are left alone; the wait ends")
         (jroot / CHACHA_JP_DIR).mkdir()
         (jroot / CHACHA_JP_DIR / CHACHA_JP_EXE).write_bytes(b"jp exe")
         globals()["is_running"] = lambda exe: exe == CEMU_EXE   # Cemu open: its pack waits
@@ -2638,6 +2865,95 @@ def _selftest():
         check((a, u, r) == (0, 0, 0) and len(owned) == 1, "game not found -> its quests stay")
         a, u, r, _ = sync_event_packs(save, {}, owned)
         check(r == 1 and not owned, "no longer wanted -> removed")
+
+        print("== MH3G collab gear: ticket quests ==")
+        def west_rec(no, item, title=b"DUMMY"):      # a whole record: texts, then two rewards
+            f = [title, b"goal", b"", b"fail", b"client", b"summary"]
+            text = [b"".join(len(t).to_bytes(4, "little") + t for _ in range(5)) for t in f]
+            rewards = bytearray(256)
+            rewards[0:4], rewards[8:12] = item.to_bytes(2, "little") + b"\1\0", b"\x64\0\1\x64"
+            return (b"QTDS" + (5).to_bytes(4, "little") + text[0] + no.to_bytes(2, "little")
+                    + text[1] + bytes(2) + text[2] + bytes(2) + text[3] + bytes(6) + text[4]
+                    + text[5] + bytes(71) + bytes(rewards) + bytes(90))
+        check(gear_quests is not None, "gear_quests module present (bundled into the exe)")
+        for no, item in ((20204, 1097), (20206, 1428), (20302, 1434)):
+            (qdir / "us" / f"q_{no}.quest").write_bytes(west_rec(no, item))
+        groot = tmp / "gear"
+        gsave = groot / CHACHA_SAVE_REL
+        gmods = groot / CHACHA_DATA_REL / "mods"
+        gsave.mkdir(parents=True)
+        gmods.mkdir()
+        check(gear_event_quests(groot, gsave, qdir) == {}, "no mods.ini, no Cha-Cha with the gear -> no ticket quests")
+        gexe = groot / CHACHA_DIR / CHACHA_EXE
+        gexe.write_bytes(b"MZ transmog\0")
+        check(gear_switched_on(groot, gsave) == (False, False), "an older Cha-Cha without the gear -> none")
+        gexe.write_bytes(b"MZ transmog\0exclusive_gear\0")
+        check(gear_switched_on(groot, gsave) == (True, False), "Cha-Cha with the gear, no mods.ini yet -> on")
+        (gmods / "mods.ini").write_text("transmog=0\n", encoding="utf-8")
+        check(gear_switched_on(groot, gsave) == (True, False), "mods.ini from before the gear -> on")
+        (gmods / "mods.ini").write_text("exclusive_gear=0\n", encoding="utf-8")
+        check(gear_event_quests(groot, gsave, qdir) == {}, "gear off in Cha-Cha -> none")
+        (gmods / "mods.ini").write_text("transmog=0\nexclusive_gear=1\n", encoding="utf-8")
+        gear = gear_event_quests(groot, gsave, qdir)
+        check(sorted(gear) == [20204, 20330] and quest_record_no(gear[20330]) == 20330
+              and b"DUMMY" not in gear[20204], "gear on -> the armor's, with number and texts")
+        check((1435).to_bytes(2, "little") + b"\1\0" in gear[20330]
+              and (1434).to_bytes(2, "little") + b"\1\0" not in gear[20330], "the ticket is the sure reward")
+        for f in GEAR_WEAPON_FILES:
+            (gmods / "MH3U_ExclusiveGear" / "content" / f).parent.mkdir(parents=True, exist_ok=True)
+            (gmods / "MH3U_ExclusiveGear" / "content" / f).write_bytes(b"x")
+        check(sorted(gear_event_quests(groot, gsave, qdir)) == [20204, 20206, 20330],
+              "the weapons' files are there -> their quest too")
+        csave = groot / "portable" / "mlc01" / "80000001"
+        gset = groot / CEMU_SETTINGS_REL
+        gset.parent.mkdir(parents=True, exist_ok=True)
+        (groot / PACKS_REL / GEAR_PACK).mkdir(parents=True)
+        (groot / PACKS_REL / GEAR_PACK / "rules.txt").write_text("x", encoding="utf-8")
+        gset.write_text("<content>\n    <GraphicPack/>\n</content>\n", encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (False, False), "Cemu: pack not listed -> off")
+        (groot / PACKS_REL / GEAR_PACK / "rules.txt").write_text(
+            "[Definition]\nname = x\ndefault = true\n\n[Default]\n$weapons = 0\n[Preset]\n", encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (True, False), "Cemu: on by default, not listed -> armor on")
+        check("Graphic packs on: MH3U_ExclusiveGear" in _cemu_summary(gset.read_text(encoding="utf-8"), groot),
+              "Copy my logs lists a pack that is on by default")
+        gset.write_text('<content><GraphicPack><Entry filename="graphicPacks/MH3U_ExclusiveGear/rules.txt" '
+                        'disabled="true"/></GraphicPack></content>', encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (False, False)
+              and "none" in _cemu_summary(gset.read_text(encoding="utf-8"), groot)[1], "Cemu: unticked -> off")
+        gset.unlink()
+        check(gear_switched_on(groot, csave) == (True, False), "Cemu: no settings.xml yet -> armor on")
+        (groot / PACKS_REL / GEAR_PACK / "rules.txt").write_text("x", encoding="utf-8")
+        gset.write_text("<content>\n    <GraphicPack/>\n</content>\n", encoding="utf-8")
+        on = enable_pack_entry(gset.read_text(encoding="utf-8"), GEAR_PACK)
+        gset.write_text(on, encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (True, False), "Cemu: pack on -> armor quests only")
+        (groot / PACKS_REL / GEAR_PACK / "rules.txt").write_text("[Default]\n$weapons = 1\n[Preset]\n", encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (True, False), "Cemu: weapons picked, files missing -> armor only")
+        shutil.copytree(gmods / "MH3U_ExclusiveGear" / "content", groot / PACKS_REL / GEAR_PACK / "content")
+        check(gear_switched_on(groot, csave) == (True, True), "Cemu: weapons by default, with the files")
+        gset.write_text(on.replace("/rules.txt\"/>", "/rules.txt\"><Preset><preset>Armor only</preset></Preset></Entry>"),
+                        encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (True, False), "Cemu: 'Armor only' picked")
+        gset.write_text(on.replace("/rules.txt\"/>", "/rules.txt\"><Preset><preset>Armor and weapons</preset></Preset></Entry>"),
+                        encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (True, True), "Cemu: 'Armor and weapons' picked")
+        gset.write_text(on.replace("/rules.txt\"/>", "/rules.txt\" disabled=\"true\"/>"), encoding="utf-8")
+        check(gear_switched_on(groot, csave) == (False, False), "Cemu: pack unticked -> off")
+        for n in EVENT_PACKS:
+            (gsave / n).write_bytes(pack())
+        (gsave / "quest3").write_bytes(pack({0: (west_rec(20204, 1097), 20204)}))
+        owned = {}
+        a, u, r, notes = sync_event_packs(gsave, gear, owned)
+        d3 = (gsave / "quest3").read_bytes()
+        check((a, u, r) == (1, 1, 0) and not notes and bytes(_slot(d3, 0)) == _slot_record(gear[20204], 20204)
+              and [v["no"] for v in owned.values()] == [20330],
+              "a DUMMY copy the player has gets its texts and stays theirs; the other is added")
+        check(sync_event_packs(gsave, gear, owned)[:3] == (0, 0, 0), "a second run changes nothing")
+        a, u, r, _ = sync_event_packs(gsave, {}, owned)
+        check((a, u, r) == (0, 0, 1) and quest_record_no(_slot((gsave / "quest3").read_bytes(), 0)) == 20204,
+              "gear off -> only the launcher's own is removed")
+        for no in (20204, 20206, 20302):
+            (qdir / "us" / f"q_{no}.quest").unlink()
 
         print("== event packs, renamed copies, no gaps ==")
         def nos(n, k=4):
@@ -2897,19 +3213,42 @@ def _selftest():
               "no Cha-Cha installed: nothing to update")
         check(not chacha_update_needed(cr, {}), "release without Cha-Cha: nothing to update")
 
-        def wua(path, tops):
-            names, offs = b"", []
-            for t in tops:
-                offs.append(len(names))
-                names += bytes([len(t)]) + t.encode()
-            tree = struct.pack(">IIII", 0x7FFFFFFF, 1, len(tops), 0)
-            tree += b"".join(struct.pack(">IIII", o, 0, 0, 0) for o in offs)
-            body = b"\0" * 16
-            secs = [(0, 16), (16, 0), (16, len(names)), (16 + len(names), len(tree)), (0, 0), (0, 0)]
-            total = len(body) + len(names) + len(tree) + 144
+        def wua(path, tops, files={}):         # files: {"top/folder/name": data}
+            root = {t: {} for t in tops}
+            for name, data in files.items():
+                *dirs, last = name.split("/")
+                d = root
+                for part in dirs:
+                    d = d.setdefault(part, {})
+                d[last] = data
+            nodes, names, stream = [("", root)], b"", b""
+            tree = b""
+            for name, node in nodes:                      # grows as folders are written
+                off = 0x7FFFFFFF if not name else len(names)
+                names += bytes([len(name)]) + name.encode() if name else b""
+                if isinstance(node, dict):
+                    tree += struct.pack(">IIII", off, len(nodes), len(node), 0)
+                    nodes += sorted(node.items())
+                else:
+                    tree += struct.pack(">IIIHH", off | 0x80000000, len(stream), len(node), 0, 0)
+                    stream += node
+            size = 64 * 1024
+            blocks = [stream[i:i + size].ljust(size, b"\0") for i in range(0, len(stream), size)]
+            packed = [b if i % 2 else wua_files.zstandard.ZstdCompressor().compress(b)
+                      for i, b in enumerate(blocks)]      # every other block is stored as it is
+            body, records = b"", b""
+            for i in range(0, len(packed), 16):
+                part = packed[i:i + 16]
+                records += struct.pack(">Q16H", len(body), *[len(p) - 1 for p in part],
+                                       *[0] * (16 - len(part)))
+                body += b"".join(part)
+            secs, at = [], 0
+            for part in (body, records, names, tree, b"", b""):
+                secs.append((at, len(part)))
+                at += len(part)
             foot = b"".join(struct.pack(">QQ", o, n) for o, n in secs) + bytes(32)
-            foot += struct.pack(">QII", total, 0x61BF3A01, 0x169F52D6)
-            Path(path).write_bytes(body + names + tree + foot)
+            foot += struct.pack(">QII", at + 144, 0x61BF3A01, 0x169F52D6)
+            Path(path).write_bytes(body + records + names + tree + foot)
         wpath = tmp / "games2" / "MH3U.wua"
         wpath.parent.mkdir()
         wua(wpath, ["0005000010118300_v0", "0005000E10118300_v32"])
@@ -2947,6 +3286,88 @@ def _selftest():
         ewua = tmp / "games2" / "MH3U_EU.wua"
         wua(ewua, ["0005000010117200_v0", "0005000E10117200_v32"])
         check(find_chacha_game(cr, [ewua]) == ([ewua], True, 32, "eu"), "Cha-Cha: a European .wua")
+
+        print("== event quests from a .wua, and wherever Cha-Cha finds its game ==")
+        check(wua_files is not None and wua_files.zstandard is not None,
+              "wua_files and zstandard present (bundled into the exe)")
+        base, quest = "0005000010118300_v0", "content/nativeCafe/quest/us"
+        inside = {f"{base}/code/pad.bin": bytes(range(256)) * 400, f"{base}/{quest}/q_20102.quest": qrec(20102, b"x" * 700),
+                  f"{base}/{quest}/q_20310.quest": qrec(20310, b"y" * 700), f"{base}/{quest}/q_61003.quest": qrec(61003),
+                  f"{base}/{quest}/q_20311.quest": west_rec(20311, 1, b"Named"),
+                  f"{base}/{quest}/q_20103.quest": dummy_rec(20103), f"{base}/z": bytes(range(250)) * 280,
+                  "0005000E10118300_v32/content/x": b"x"}
+        want = {n: inside[f"{base}/{quest}/q_{n}.quest"] for n in (20102, 20310, 20311, 61003)}
+        ww = tmp / "games3" / "MH3U.wua"
+        ww.parent.mkdir()
+        wua(ww, [], inside)
+        arch = wua_files.WuaPath(wua_files.Wua(ww))
+        check(all((arch / n).read_bytes() == v for n, v in inside.items()), "a .wua's files read back the same")
+        wq = arch / base.upper() / "content" / "nativecafe/QUEST"
+        check(sorted(p.name for p in (wq / "us").glob("q_2*.quest"))
+              == ["q_20102.quest", "q_20103.quest", "q_20310.quest", "q_20311.quest"] and (wq / "us").is_dir()
+              and not (wq / "eu").is_dir(), "its folders: any case, glob, is_dir")
+        try:
+            (wq / "eu" / "q_20102.quest").read_bytes()
+            check(False, "a file that isn't in the .wua: FileNotFoundError")
+        except FileNotFoundError:
+            check(True, "a file that isn't in the .wua: FileNotFoundError")
+
+        def places(lines=(), build=None):
+            """What a new Cha-Cha install finds, given config.ini game lines."""
+            r = Path(tempfile.mkdtemp(dir=tmp))
+            (r / CHACHA_DATA_REL).mkdir(parents=True)
+            if build:
+                build(r)
+            (r / CHACHA_CONFIG_REL).write_text("".join(f"game={v}\n" for v in lines), encoding="utf-8")
+            return find_west_game(r)
+
+        def folder(dst, with_meta=True):               # an unpacked game with one event quest
+            (dst / quest).mkdir(parents=True)
+            (dst / quest / "q_20102.quest").write_bytes(want[20102])
+            (dst / "code").mkdir()
+            (dst / "code" / "x.rpx").write_bytes(b"x")
+            (dst / "code" / "app.xml").write_text(
+                '<app><title_id type="hexBinary" length="8">0005000010118300</title_id>'
+                '<title_version type="hexBinary" length="2">0000</title_version></app>', encoding="utf-8")
+            if with_meta:
+                (dst / "meta").mkdir()
+                (dst / "meta" / "meta.xml").write_text(
+                    "<menu><title_id>0005000010118300</title_id></menu>", encoding="utf-8")
+            return dst / "content" / "nativeCafe" / "quest"
+        got = places([ww])
+        check(game_event_quests(got) == want and str(got).startswith(str(ww)), "a .wua on a game line")
+        check(eventfix_names and eventfix_names.collect(got).get(20311, [[b""]])[0][0] == b"Named",
+              "the event quest fix reads its names from a .wua")
+        for sub in (Path(CHACHA_DIR) / "game", Path(CHACHA_DATA_REL) / "game"):
+            def put(r, sub=sub):
+                (r / sub).mkdir()
+                shutil.copy2(ww, r / sub / "MH3U.wua")
+            check(game_event_quests(places(build=put)) == want, f"a .wua in {sub}")
+        check(game_event_quests(places(["data/MH3U.wua"], lambda r: shutil.copy2(ww, r / CHACHA_DATA_REL))) == want,
+              "a game line relative to Cha-Cha's folder")
+        def cemu_paths(r):
+            (r / "portable").mkdir()
+            (r / CEMU_SETTINGS_REL).write_text("<GamePaths><Entry>%s</Entry></GamePaths>"
+                                               % ww.parent.as_posix(), encoding="utf-8")
+        check(game_event_quests(places(build=cemu_paths)) == want, "a .wua in Cemu's Game Paths")
+        uq = folder(tmp / "unpacked" / "Games" / "MH3U")
+        check(places([ww, tmp / "unpacked"]) == uq, "an unpacked game comes before a .wua")
+        check(places([uq.parents[2] / "code" / "x.rpx"]) == uq, "a game line naming the .rpx")
+        mq = folder(tmp / "mlc01" / "usr" / "title" / "00050000" / "10118300", with_meta=False)
+        check(places([tmp / "mlc01"]) == mq, "Cemu's mlc01, four levels down; no meta.xml")
+        check(places([tmp / "mlc01" / "usr" / ".." / ".." / "mlc01"]) is not None
+              and places([tmp / "nowhere", tmp / "games2"]) is None, "folders without the game -> not found")
+        wua(tmp / "upd.wua", [], {"0005000E10118300_v32/content/nativeCafe/quest/us/q_20102.quest": want[20102]})
+        (tmp / "cut.wua").write_bytes(ww.read_bytes()[:-1000])
+        (tmp / "odd.wua").write_bytes(b"\xff" * 140 + struct.pack(">I", 0x169F52D6))
+        check(places([tmp / "upd.wua", tmp / "cut.wua", tmp / "odd.wua", cr / CHACHA_DIR / CHACHA_EXE]) is None,
+              "only the update, a cut-off or damaged .wua, another file -> not found")
+        bad = bytearray(ww.read_bytes())
+        size = int.from_bytes(bad[-136:-128], "big")               # of the data, before the index
+        bad[:size] = bytes(size)
+        (tmp / "bad.wua").write_bytes(bad)
+        check(game_event_quests(places([tmp / "bad.wua"])) == {}, "damaged data in a .wua: no quests, no crash")
+
         (cr / "portable").mkdir()
         (cr / CEMU_SETTINGS_REL).write_text(
             '<content>\n    <GamePaths>\n        <Entry>%s</Entry>\n    </GamePaths>\n</content>\n'
@@ -3215,7 +3636,7 @@ def _run_gui(smoke=False, carry=None):
     ttk.Label(join, text=T("Where do you want to play?"),
               font=(UI_FONT, 11, "bold")).pack(anchor="w", pady=(0, 4))
     choice_var = tk.StringVar(value="custom")
-    jstate = {"servers": [], "touched": False, "status": {}}
+    jstate = {"servers": [], "touched": False, "status": {}, "starts": 0}
 
     def touched(*_):
         jstate["touched"] = True
@@ -3421,6 +3842,12 @@ def _run_gui(smoke=False, carry=None):
               "code: {url}", n=n, folder=kind.dir, url=CHACHA_SOURCE))
         return True
 
+    def first_save(kind, log, start):
+        try:
+            add_quests_to_first_save(ROOT_DIR, kind, log=log, stop=lambda: jstate["starts"] != start)
+        except Exception as e:
+            log(T("[Events] Skipped the event quests ({err}).", err=e))
+
     def do_join():
         choice = choice_var.get()
         custom_ip = ip_var.get().strip()
@@ -3455,11 +3882,16 @@ def _run_gui(smoke=False, carry=None):
                         install_event_quests(ROOT_DIR, log=log)
                     except Exception as e:          # never let this block playing
                         log(T("[Events] Skipped the event quests ({err}).", err=e))
+                first = events_var.get() and first_start(ROOT_DIR, kind)
                 if kind:
-                    run_chacha_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label,
-                                    kind=kind)
+                    ok = run_chacha_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label,
+                                         kind=kind)
                 else:
-                    run_join_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label)
+                    ok = run_join_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label)
+                if first and ok:
+                    jstate["starts"] += 1        # ends an earlier start's wait
+                    threading.Thread(target=first_save, args=(kind, log, jstate["starts"]),
+                                     daemon=True).start()
             finally:
                 post(lambda: join_play.configure(state="normal"))
         threading.Thread(target=worker, daemon=True).start()

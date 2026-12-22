@@ -100,6 +100,9 @@ STEPS
      - The first time, the launcher quietly creates your own unique online identity
        (a random NEX PID - nobody else gets the same one) and saves the host IP, then
        starts Cemu. You can change the host IP any time - the field is always editable.
+     - No hunter yet? Keep the launcher open until the game's title screen. The game
+       makes its save then, and the launcher adds the event quests to it. If you
+       closed it too early, they're added the next time you click Save + Play.
 
    HOST (you're running the server for friends):
      - On the Host tab, pick which IP your friends will connect to (it auto-suggests

@@ -11,8 +11,8 @@ https://discord.gg/HTEWJDYgzJ. This file is the technical reference; the docs be
 ## Docs
 
 - [README.md](README.md): what it is, how to start playing, the official server.
-- [docs/PLAYING.md](docs/PLAYING.md): the Cemu bundle step by step, event quests, FPS Normalization, Cemu Enhanced,
-  Cha-Cha, Linux / Steam Deck, Android, setting up your own Cemu.
+- [docs/PLAYING.md](docs/PLAYING.md): the Cemu bundle step by step, event quests, the graphic packs (FPS
+  Normalization, Transmog, Ultrawide, MH3G Exclusive Gear), Cemu Enhanced, Cha-Cha, Linux / Steam Deck, Android, setting up your own Cemu.
 - [docs/HOSTING.md](docs/HOSTING.md): hosting a server (launcher Host tab, VPN apps, public IP and ports, the relay,
   running from source, a public cloud server, announcements and restarts, metrics).
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): fixes for players.
@@ -137,7 +137,8 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
   texture packs by content hash. Cemu's own online gate needs `otp.bin`, `seeprom.bin` and certificates to exist
   (placeholders from `dist/make_online_files.py`: zeros and empty stubs, no Nintendo data), a valid `account.dat`
   (AccountId, password cache, PID) and Network Service = Nintendo in `settings.xml`.
-- **Launcher** (`dist/launcher/launcher.py`, standard library only, built into `MH3U_Online.exe` with PyInstaller):
+- **Launcher** (`dist/launcher/launcher.py`, standard library plus `zstandard` for `.wua` games, built into
+  `MH3U_Online.exe` with PyInstaller):
   Join (official servers from `servers.json`, resolved at every launch; a friend's address; Test connection = a NAT
   check on UDP 10025; event quests; Copy my logs; Play with Cemu, Cha-Cha or Cha-Cha JP), Host (`server.exe` with
   `MH3U_ADVERTISE`, relay checkbox = `MH3U_RELAY=force` + `MH3U_RELAY_ALL=1`), self-updater from GitHub releases
@@ -165,7 +166,9 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
 
 - **Event quests.** `events/` holds the official event quests; the launcher writes them, and the 38 download quests
   copied from the player's own game files, into the save's event packs: event quests into `quest3`, then `quest1`,
-  then `quest2`, the Challenge quests (61000–61009) into `quest4`. The game skips a pack whose header name hash
+  then `quest2`, the Challenge quests (61000–61009) into `quest4`. They are read from an unpacked game or a
+  `.wua` (`wua_files.py`). With no save yet, the launcher waits for the game to make one and adds them then. The game
+  skips a pack whose header name hash
   (JAMCRC at +0x14) doesn't match its file name, and stops reading a pack at an empty slot, so the launcher compacts
   every pack it changes. Online, event quests come from the room's host. The JP game never reads the save's packs (it
   loads every quest once at boot, from the list in its own `quest00.arc`), so the event quest fix's JP group loads a
@@ -182,6 +185,16 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
   60 / uncapped. Module checksums: US `0x9d2f15e5`, EU `0xada406e7`, JP `0x348600a0`; EU with chantox1's patcher
   `0xa386faf4`, `0x9f1d81a4`, `0x913f7db7`. Technique after
   [fadillzzz/mh3u-patches](https://github.com/fadillzzz/mh3u-patches) (3DS).
+- **Transmog** (`graphic_packs/MH3U_Transmog`) and **Ultrawide** (`graphic_packs/MH3U_Ultrawide`): Cemu patches for US,
+  EU and JP, in the bundle but off until ticked. Transmog shows an Equipment Set as the hunter's look; Ultrawide renders
+  wider than 16:9. Cha-Cha has both built in (the Transmog mod, the Aspect Ratio setting).
+- **MH3G Exclusive Gear** (`graphic_packs/MH3U_ExclusiveGear`, US and EU; Cha-Cha has the same as a mod): brings back the
+  47 crossover armor pieces the Western game hides (recipes, models, English names). On by default through
+  `default = true` in its `rules.txt`. While it's on, the launcher adds the quests that give its tickets, made from the
+  player's own game files (`gear_quests.py`). The seven weapons need five model files of the Japanese game: a separate
+  download at [mh3g-exclusive-gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear), with the preset "Armor and
+  weapons". Online, players without it see Leather and iron.
+- The bundle carries all of these packs in `portable/graphicPacks`; there are no separate pack downloads.
 
 ## Server settings
 

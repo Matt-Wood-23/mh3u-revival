@@ -2,7 +2,7 @@
 titleIds = 0005000010118300,0005000010117200,0005000010104d00
 name = "FPS Normalization (frame limiter + speed fixes)"
 path = "Monster Hunter 3 Ultimate/Mods/FPS Normalization"
-description = "Caps the game at the frame rate you pick with MH3U's own frame limiter (Capcom shipped it parked at 3000 = uncapped) and normalizes what runs at the wrong speed above 30. 30 FPS: everything exactly as designed. 45 FPS: middle ground, normalized. 60 FPS (normalized beta): smooth + lance charge stamina drain at the design rate (-120/sec) + camera rotation at the design rate (204.7 deg/s yaw, underwater pitch too) + buff icons beside your name cycle at the design 0.70 s per icon + the low-air beep underwater sounds every 2 s (every 1 s with no air left) (30/45/60) + turning your hunter in the item box's and the Smithy's previews at the design speed (30/45/60) + hammer golf swing out of the Spinning Bludgeon works again (30/45/60) + Alatreon's running turn at the design rate + gunlance Wyvern's Fire pushes you back the design distance (30/45/60) + sword and shield underwater dive sinks the design depth (30/45/60) + heavy bowgun underwater recoil pushes the design distance (30/45/60) + the boats and gong beside the Jhen Mohran sand ship move at the design speed (any frame rate) + aiming a bowgun, bow or ballista up and down is as fast as at 30 (any frame rate) + Pierce shots, Normal S Lv3, Dragon S, Pierce arrows and Arc Shot hit as they do at 30 (any frame rate). US v1.3, EU v1.3 and JP v96. Formerly named FPS Cap."
+description = "Caps the game at the frame rate you pick with MH3U's own frame limiter (Capcom shipped it parked at 3000 = uncapped) and normalizes what runs at the wrong speed above 30. 30 FPS: everything exactly as designed. 45 FPS: middle ground, normalized. 60 FPS (normalized beta): smooth + lance charge stamina drain at the design rate (-120/sec) + camera rotation at the design rate (204.7 deg/s yaw, underwater pitch too) + buff icons beside your name cycle at the design 0.70 s per icon + the low-air beep underwater sounds every 2 s (every 1 s with no air left) (30/45/60) + turning your hunter in the item box's and the Smithy's previews at the design speed (30/45/60) + hammer golf swing out of the Spinning Bludgeon works again (30/45/60) + Alatreon's running turn at the design rate + Duramboros, Black Diablos and Lagombi turn as far as they should (45/60) + gunlance Wyvern's Fire pushes you back the design distance (30/45/60) + sword and shield underwater dive sinks the design depth (30/45/60) + heavy bowgun underwater recoil pushes the design distance (30/45/60) + the boats and gong beside the Jhen Mohran sand ship move at the design speed (any frame rate) + aiming a bowgun, bow or ballista up and down is as fast as at 30 (any frame rate) + Pierce shots, Normal S Lv3, Dragon S, Pierce arrows and Arc Shot hit as they do at 30 (any frame rate). US v1.3, EU v1.3 and JP v96. Formerly named FPS Cap."
 version = 7
 
 [Default]
@@ -65,6 +65,14 @@ $alaTurn4 = 0x380B0100
 $alaTurn5 = 0x380CFF00
 $alaTurn6 = 0x38050180
 $alaTurn7 = 0x3806FE80
+$duraA = 16384.0
+$duraB = 5461.0
+$diaA = 0x380800FF
+$diaB = 0x380AFF01
+$diaC = 0x380801FE
+$diaD = 0x380AFE02
+$lagA = 0x38A5FA08
+$lagB = 0x38A805F9
 
 [Preset]
 name = 30 FPS (vanilla-correct)
@@ -127,6 +135,14 @@ $alaTurn4 = 0x380B0100
 $alaTurn5 = 0x380CFF00
 $alaTurn6 = 0x38050180
 $alaTurn7 = 0x3806FE80
+$duraA = 16384.0
+$duraB = 5461.0
+$diaA = 0x380800FF
+$diaB = 0x380AFF01
+$diaC = 0x380801FE
+$diaD = 0x380AFE02
+$lagA = 0x38A5FA08
+$lagB = 0x38A805F9
 
 [Preset]
 name = 45 FPS (middle ground)
@@ -189,6 +205,14 @@ $alaTurn4 = 0x380B00AB
 $alaTurn5 = 0x380CFF55
 $alaTurn6 = 0x38050100
 $alaTurn7 = 0x3806FF00
+$duraA = 10922.7
+$duraB = 2427.111
+$diaA = 0x380800AA
+$diaB = 0x380AFF56
+$diaC = 0x38080154
+$diaD = 0x380AFEAC
+$lagA = 0x38A5FC05
+$lagB = 0x38A803FB
 
 [Preset]
 name = 60 FPS (normalized beta)
@@ -251,6 +275,14 @@ $alaTurn4 = 0x380B0080
 $alaTurn5 = 0x380CFF80
 $alaTurn6 = 0x380500C0
 $alaTurn7 = 0x3806FF40
+$duraA = 8192.0
+$duraB = 1365.25
+$diaA = 0x38080080
+$diaB = 0x380AFF80
+$diaC = 0x380800FF
+$diaD = 0x380AFF01
+$lagA = 0x38A5FD04
+$lagB = 0x38A802FD
 
 [Preset]
 name = Uncapped (stock 3000, for A/B)
@@ -313,3 +345,11 @@ $alaTurn4 = 0x380B0100
 $alaTurn5 = 0x380CFF00
 $alaTurn6 = 0x38050180
 $alaTurn7 = 0x3806FE80
+$duraA = 16384.0
+$duraB = 5461.0
+$diaA = 0x380800FF
+$diaB = 0x380AFF01
+$diaC = 0x380801FE
+$diaD = 0x380AFE02
+$lagA = 0x38A5FA08
+$lagB = 0x38A805F9

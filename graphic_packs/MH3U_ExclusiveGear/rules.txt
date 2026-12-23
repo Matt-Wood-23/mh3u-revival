@@ -2,17 +2,25 @@
 titleIds = 0005000010118300,0005000010117200
 name = "MH3G Exclusive Gear"
 path = "Monster Hunter 3 Ultimate/Mods/MH3G Exclusive Gear"
-description = "Brings back the collab gear only the Japanese game let you forge, at the Smithy with English names: 47 armor pieces, and 7 weapons as an extra download. Each set needs a ticket from its event quest. The weapons need their files in this pack's folder (github.com/Matt-Wood-23/mh3g-exclusive-gear): without them they are invisible, so leave this on Armor only. Online, players without this pack or Cha-Cha's mod see Leather and iron gear instead. US v32 and EU v32."
+description = "Brings back the collab gear only the Japanese game let you forge, at the Smithy with English names: 47 armor pieces, and 7 weapons as an extra download, which also has the Japanese looks and names of 19 weapons the West changed. Each set needs a ticket from its event quest. The weapons need their files in this pack's folder (github.com/Matt-Wood-23/mh3g-exclusive-gear): without them they are invisible, so leave this on Armor only. Online, players without this pack or Cha-Cha's mod see Leather and iron gear instead. US v32 and EU v32."
 version = 7
 default = true
 
 [Default]
 $weapons = 0
+$looks = 0
 
 [Preset]
 name = Armor only
 $weapons = 0
+$looks = 0
 
 [Preset]
 name = Armor and weapons (needs the weapons download)
 $weapons = 1
+$looks = 0
+
+[Preset]
+name = Armor, weapons and Japanese looks (needs weapons download 1.1.0)
+$weapons = 1
+$looks = 1

@@ -1051,6 +1051,8 @@ def game_event_quests(qdir):
 EVENT_FIX_PACK = "MH3U_EventQuestFix"
 JP_EVENT_REL = os.path.join(PACKS_REL, EVENT_FIX_PACK, "content", "nativeCafe", "quest")
 JP_EVENT_LIST = "revival.list"
+JP_CUSTOM_DIR = "custom"        # in that folder: the player's own quests (Quest Studio writes them)
+JP_EVENT_MAX = 150              # the game makes room for this many
 JP_BUILTIN_COPIES = (20151,)    # Western copies of the JP game's own quests (20101 Sgt. Frog)
 
 
@@ -1123,6 +1125,21 @@ def quest_list_xfs(nos):
     return bytes(out)
 
 
+def jp_custom_quests(qdir):
+    """{file name: record} of the player's own event quests for the Japanese game: the
+    q_NNNNN.quest files in `qdir`/custom, in the JP layout already (Quest Studio)."""
+    out = {}
+    for path in sorted((Path(qdir) / JP_CUSTOM_DIR).glob("q_*.quest")):
+        if re.fullmatch(r"q_\d{5}\.quest", path.name):
+            try:
+                rec = path.read_bytes()
+            except OSError:
+                continue
+            if rec[:4] == b"QTDS":
+                out[path.name] = rec
+    return out
+
+
 def install_jp_event_quests(root, official, log=print):
     """Write the official event quests for the Japanese game into the event quest fix pack
     (see above; write_jp_event_quests). Returns how many are in place, or None if the pack
@@ -1135,14 +1152,21 @@ def install_jp_event_quests(root, official, log=print):
 def write_jp_event_quests(qdir, official, log=print):
     """The official event quests for the Japanese game as files in `qdir` (a content layer's
     nativeCafe/quest: the event quest fix pack's on Cemu, Cha-Cha JP's data/mods/content),
-    except copies of quests it already has; files for quests no longer listed are removed.
+    except copies of quests it already has, and the player's own ones (jp_custom_quests), which
+    win over an official one of the same number. Files for quests in neither are removed.
     Returns how many are in place."""
     qdir = Path(qdir)
-    files = {}
+    files = jp_custom_quests(qdir)
+    own = set(files)
     for no in sorted(official):
         if no in JP_BUILTIN_COPIES:
             continue
         name = f"q_{no:05d}.quest"
+        if name in own:
+            log(T("[Events] Skipped {err}.", err=f"{name}: your own quest has this number"))
+            continue
+        if len(files) >= JP_EVENT_MAX:
+            break
         try:
             files[name] = jp_quest_record(official[no])
         except ValueError as e:
@@ -1869,6 +1893,32 @@ def run_chacha_flow(root, host_ip, launch=True, log=print, host_label=None, kind
         log(T("[Cha-Cha] ERROR starting Cha-Cha: {err}", err=e))
         return False
     return True
+
+
+def play_flow(root, ip, game="cemu", events=True, log=print, host_label=None,
+              get_chacha=lambda log, kind: False, first_save=lambda kind, log: None):
+    """What both Play buttons do (Join's Save + Play, Host's Host + Play): get the picked game
+    ready, add the event quests, start it on the server at `ip`. `game` is the "Play with"
+    value: a CHACHA_KINDS key, else Cemu. get_chacha downloads a Cha-Cha that isn't there yet;
+    first_save is called when the game starts without a save. Returns True on success."""
+    kind = CHACHA_KINDS.get(game)
+    if kind:
+        if not chacha_installed(root, kind) and not get_chacha(log, kind):
+            return False
+        setup_chacha(root, log, kind)       # the save first: event quests go into it
+    if events:
+        try:
+            install_event_quests(root, log=log)
+        except Exception as e:              # never let this block playing
+            log(T("[Events] Skipped the event quests ({err}).", err=e))
+    first = events and first_start(root, kind)
+    if kind:
+        ok = run_chacha_flow(root, ip, launch=True, log=log, host_label=host_label, kind=kind)
+    else:
+        ok = run_join_flow(root, ip, launch=True, log=log, host_label=host_label)
+    if first and ok:
+        first_save(kind, log)
+    return ok
 
 
 def read_launcher_settings(path):
@@ -2749,6 +2799,28 @@ def _selftest():
               "a quest off the list is removed, an unreadable one skipped, other files kept")
         check(not (qd / "q_20151.quest").exists(),
               "a Western copy of a quest the JP game has (20151 = its 20101) isn't added")
+        (qd / JP_CUSTOM_DIR).mkdir()
+        (qd / JP_CUSTOM_DIR / "q_20199.quest").write_bytes(b"QTDS own quest")
+        (qd / JP_CUSTOM_DIR / "q_20250.quest").write_bytes(b"QTDS own 20250")
+        (qd / JP_CUSTOM_DIR / "q_20198.quest").write_bytes(b"junk")
+        (qd / JP_CUSTOM_DIR / "q_20197.quest.BACKUP").write_bytes(b"QTDS deleted")
+        logs.clear()
+        n = install_jp_event_quests(jroot, two, log=logs.append)
+        check(n == 3 and (qd / "q_20199.quest").read_bytes() == b"QTDS own quest"
+              and (qd / "q_20250.quest").read_bytes() == b"QTDS own 20250"
+              and (qd / "q_20150.quest").read_bytes() == want
+              and not (qd / "q_20198.quest").exists() and any("20250" in s for s in logs)
+              and (qd / JP_EVENT_LIST).read_bytes() == quest_list_xfs([20150, 20199, 20250]),
+              "the player's own JP event quests are kept, listed and win over an official one")
+        logs.clear()
+        install_jp_event_quests(jroot, {}, log=logs.append)
+        check((qd / "q_20199.quest").exists() and not (qd / "q_20150.quest").exists()
+              and len(list((qd / JP_CUSTOM_DIR).iterdir())) == 4,
+              "own JP quests stay when the official ones go; the custom folder isn't touched")
+        shutil.rmtree(qd / JP_CUSTOM_DIR)
+        install_jp_event_quests(jroot, {20250: full_rec(20250)}, log=logs.append)
+        check(sorted(p.name for p in qd.glob("q_*")) == ["q_20250.quest"],
+              "own JP quests removed from the custom folder go from the game too")
         jcache = jroot / EVENTS_CACHE_REL
         jcache.mkdir(parents=True)
         jrec = full_rec(20350)
@@ -3474,6 +3546,34 @@ def _selftest():
                   "Cha-Cha JP join flow")
         finally:
             os.environ.pop("MH3U_NOLAUNCH", None)
+        # both Play buttons: the game picked under "Play with" is the one that starts
+        g, calls = globals(), []
+        stubs = {"run_join_flow": lambda r, ip, **k: calls.append(("cemu", ip)) or True,
+                 "run_chacha_flow": lambda r, ip, **k: calls.append((k["kind"].key, ip)) or True,
+                 "setup_chacha": lambda r, log, kind: calls.append("setup"),
+                 "chacha_installed": lambda r, kind=None: kind is CHACHA,
+                 "install_event_quests": lambda r, log: calls.append("events"),
+                 "first_start": lambda r, kind=None: True}
+        real = {n: g[n] for n in stubs}
+        g.update(stubs)
+        try:
+            quiet = lambda s: None  # noqa: E731
+            saved = lambda kind, log: calls.append("first save")  # noqa: E731
+            play_flow(jr, "1.2.3.4", "cemu", log=quiet, first_save=saved)
+            check(calls == ["events", ("cemu", "1.2.3.4"), "first save"], "Play with Cemu starts Cemu")
+            calls.clear()
+            play_flow(jr, "1.2.3.4", "chacha", log=quiet, first_save=saved)
+            check(calls == ["setup", "events", ("chacha", "1.2.3.4"), "first save"],
+                  "Play with Cha-Cha starts Cha-Cha, not Cemu")
+            calls.clear()
+            check(not play_flow(jr, "1.2.3.4", "chacha_jp", log=quiet) and calls == [],
+                  "Cha-Cha JP that couldn't be downloaded: nothing starts")
+            play_flow(jr, "1.2.3.4", "chacha_jp", events=False, log=quiet, first_save=saved,
+                      get_chacha=lambda log, kind: calls.append("get " + kind.key) or True)
+            check(calls == ["get chacha_jp", "setup", ("chacha_jp", "1.2.3.4")],
+                  "Play with Cha-Cha JP downloads it first, event quests off")
+        finally:
+            g.update(real)
         jcfg = (jr / CHACHA_JP.config_rel).read_text(encoding="utf-8")
         check(jcfg.startswith(CHACHA_JP_CONFIG_HEAD)
               and chacha_game_lines(jcfg) == [str(mlc / "00050000" / "10104d00"),
@@ -3563,7 +3663,7 @@ def _run_gui(smoke=False, carry=None):
             except tk.TclError:
                 pass
     app.title(APP_TITLE)
-    app.geometry("640x520")
+    app.geometry("640x570")
     app.minsize(560, 440)
 
     # shared update state (set by background thread)
@@ -3667,22 +3767,29 @@ def _run_gui(smoke=False, carry=None):
     ttk.Checkbutton(join, variable=events_var,
                     text=T("Add the official event quests to my game (your own quests "
                            "are never changed)")).pack(anchor="w", pady=(6, 0))
-    game_row = ttk.Frame(join)
-    game_row.pack(anchor="w", pady=(6, 0))
-    ttk.Label(game_row, text=T("Play with:")).grid(row=0, column=0, sticky="w")
     game_var = tk.StringVar(value=jsettings.get("game") if jsettings.get("game") in CHACHA_KINDS
                             else "cemu")
-    ttk.Radiobutton(game_row, text="Cemu", variable=game_var,
-                    value="cemu").grid(row=0, column=1, sticky="w", padx=(6, 0))
-    ttk.Radiobutton(game_row, text=T("Cha-Cha (native PC version, US or EU game)"),
-                    variable=game_var, value="chacha").grid(row=0, column=2, sticky="w", padx=(6, 0))
-    ttk.Radiobutton(game_row, text=T("Cha-Cha (native PC version, Japanese game)"),     # under it
-                    variable=game_var, value="chacha_jp").grid(row=1, column=2, sticky="w",
-                                                               padx=(6, 0))
+
+    def game_picker(parent):
+        """The "Play with" choice. The Join and Host tabs both show it; it's one setting."""
+        row = ttk.Frame(parent)
+        ttk.Label(row, text=T("Play with:")).grid(row=0, column=0, sticky="w")
+        ttk.Radiobutton(row, text="Cemu", variable=game_var,
+                        value="cemu").grid(row=0, column=1, sticky="w", padx=(6, 0))
+        ttk.Radiobutton(row, text=T("Cha-Cha (native PC version, US or EU game)"),
+                        variable=game_var, value="chacha").grid(row=0, column=2, sticky="w",
+                                                                padx=(6, 0))
+        ttk.Radiobutton(row, text=T("Cha-Cha (native PC version, Japanese game)"),     # under it
+                        variable=game_var, value="chacha_jp").grid(row=1, column=2, sticky="w",
+                                                                   padx=(6, 0))
+        return row
+
+    game_picker(join).pack(anchor="w", pady=(6, 0))
     join_btns = ttk.Frame(join)
     join_btns.pack(anchor="w", pady=10)
     join_play = ttk.Button(join_btns, text=T("Save + Play"))
     join_play.pack(side="left")
+    play_btns = [join_play]                     # + the Host tab's: one start at a time
     join_test = ttk.Button(join_btns, text=T("Test connection"))
     join_test.pack(side="left", padx=6)
     join_logs = ttk.Button(join_btns, text=T("Copy my logs"))
@@ -3848,11 +3955,25 @@ def _run_gui(smoke=False, carry=None):
         except Exception as e:
             log(T("[Events] Skipped the event quests ({err}).", err=e))
 
+    def start_first_save(kind, log):
+        jstate["starts"] += 1                # ends an earlier start's wait
+        threading.Thread(target=first_save, args=(kind, log, jstate["starts"]), daemon=True).start()
+
+    def set_play_btns(st):
+        for b in play_btns:
+            b.configure(state=st)
+
+    def save_settings(**new):
+        try:
+            write_launcher_settings(settings_path, dict(read_launcher_settings(settings_path), **new))
+        except OSError:
+            pass
+
     def do_join():
         choice = choice_var.get()
         custom_ip = ip_var.get().strip()
-        game = game_var.get()
-        join_play.configure(state="disabled")
+        game, events = game_var.get(), bool(events_var.get())
+        set_play_btns("disabled")
 
         def worker():
             log = lambda s: post(jlog, s)  # noqa: E731
@@ -3866,34 +3987,10 @@ def _run_gui(smoke=False, carry=None):
                 else:
                     ip = label = custom_ip
                     new = {"join_mode": "custom"}
-                settings = dict(read_launcher_settings(settings_path))
-                settings.update(new, custom_ip=custom_ip, events=bool(events_var.get()), game=game)
-                try:
-                    write_launcher_settings(settings_path, settings)
-                except OSError:
-                    pass
-                kind = CHACHA_KINDS.get(game)
-                if kind:
-                    if not chacha_installed(ROOT_DIR, kind) and not get_chacha(log, kind):
-                        return
-                    setup_chacha(ROOT_DIR, log, kind)  # the save first: event quests go into it
-                if events_var.get():
-                    try:
-                        install_event_quests(ROOT_DIR, log=log)
-                    except Exception as e:          # never let this block playing
-                        log(T("[Events] Skipped the event quests ({err}).", err=e))
-                first = events_var.get() and first_start(ROOT_DIR, kind)
-                if kind:
-                    ok = run_chacha_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label,
-                                         kind=kind)
-                else:
-                    ok = run_join_flow(ROOT_DIR, ip, launch=True, log=log, host_label=label)
-                if first and ok:
-                    jstate["starts"] += 1        # ends an earlier start's wait
-                    threading.Thread(target=first_save, args=(kind, log, jstate["starts"]),
-                                     daemon=True).start()
+                save_settings(**new, custom_ip=custom_ip, events=events, game=game)
+                play_flow(ROOT_DIR, ip, game, events, log, label, get_chacha, start_first_save)
             finally:
-                post(lambda: join_play.configure(state="normal"))
+                post(set_play_btns, "normal")
         threading.Thread(target=worker, daemon=True).start()
 
     join_play.configure(command=do_join)
@@ -4013,6 +4110,7 @@ def _run_gui(smoke=False, carry=None):
                            font=("Consolas", 11))
         # packed on start
 
+        game_picker(host).pack(anchor="w", pady=(0, 8))      # for Host + Play
         btnrow = ttk.Frame(host)
         btnrow.pack(fill="x")
         start_btn = ttk.Button(btnrow, text=T("Start Server"))
@@ -4021,6 +4119,7 @@ def _run_gui(smoke=False, carry=None):
         stop_btn.pack(side="left", padx=6)
         hostplay_btn = ttk.Button(btnrow, text=T("Host + Play"))
         hostplay_btn.pack(side="left", padx=6)
+        play_btns.append(hostplay_btn)
 
         host_log = scrolledtext.ScrolledText(host, height=12, wrap="word", state="disabled")
         host_log.pack(fill="both", expand=True, pady=(8, 0))
@@ -4138,7 +4237,7 @@ def _run_gui(smoke=False, carry=None):
                 hlog(T("[Host] stop error: {err}", err=e))
 
         def host_and_play():
-            # Use the SAME picked IP for advertise and for our own Cemu's connect.
+            # Use the SAME picked IP for advertise and for our own game's connect.
             # They must match: the server publishes each peer's reflexive address
             # from how they connected, so if we host + play over loopback it hands
             # 127.0.0.1 to friends and nobody can reach us. Connecting over the
@@ -4147,8 +4246,19 @@ def _run_gui(smoke=False, carry=None):
             # IP locally, no P2P peers to publish to).
             ip = chosen_ip()
             start_server(ip)
-            run_join_flow(ROOT_DIR, ip, launch=True,
-                          log=lambda s: app.after(0, hlog, s))
+            if proc_holder["proc"] is None:
+                return                              # it didn't start; the log says why
+            game, events = game_var.get(), bool(events_var.get())
+            set_play_btns("disabled")
+
+            def worker():
+                try:
+                    save_settings(game=game)
+                    play_flow(ROOT_DIR, ip, game, events, lambda s: post(hlog, s), None,
+                              get_chacha, start_first_save)
+                finally:
+                    post(set_play_btns, "normal")
+            threading.Thread(target=worker, daemon=True).start()
 
         start_btn.configure(command=lambda: start_server())
         stop_btn.configure(command=stop_server)
@@ -4164,7 +4274,7 @@ def _run_gui(smoke=False, carry=None):
     def do_update():
         if not state["update_available"]:
             return
-        if is_running(CEMU_EXE) or is_running(SERVER_EXE) or is_running(CHACHA_EXE):
+        if any(is_running(x) for x in (CEMU_EXE, SERVER_EXE, CHACHA_EXE, CHACHA_JP_EXE)):
             messagebox.showwarning(
                 APP_TITLE, T("Close Cemu, Cha-Cha and the server before updating."))
             return

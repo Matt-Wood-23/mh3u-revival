@@ -193,7 +193,9 @@ Japanese, French, German, Italian and Spanish, by each player's chat language.
   `default = true` in its `rules.txt`. While it's on, the launcher adds the quests that give its tickets, made from the
   player's own game files (`gear_quests.py`). The seven weapons need five model files of the Japanese game: a separate
   download at [mh3g-exclusive-gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear), with the preset "Armor and
-  weapons". Online, players without it see Leather and iron.
+  weapons". The same download (1.1.0 and later) has the Japanese models of 19 weapons the West gave another look and name:
+  preset "Armor, weapons and Japanese looks", or Cha-Cha's mod "MH3G Weapon Looks". Online, players without it see
+  Leather and iron, and the Western looks.
 - The bundle carries all of these packs in `portable/graphicPacks`; there are no separate pack downloads.
 
 ## Server settings

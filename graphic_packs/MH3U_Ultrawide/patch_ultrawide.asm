@@ -58,6 +58,13 @@ _uwRgnWide:
 .float -100000.0
 .float 100000.0
 .float 2 * ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
+; The rounds left in the bowgun scope (heavy bowgun siege mode) are text slot 3 of uIDCockpitMess's layout (names on
+; the party plates: left edge), but belong in the scope's frame, which stays centred. While that layout is drawn the
+; HUD hook keeps the slot (a cGUIInstMessage, [[uGUI + 0xf8] + 0xc]; else 0) and that class's draw adds D to its x.
+_uwScopeText:
+.uint 0
+_uwScopeAdd:
+.float ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
 
 _uwHud:
 fmuls f29, f29, f12
@@ -145,6 +152,19 @@ lwz r0, 8(r12)
 stw r0, 8(r11)
 lwz r0, 12(r12)
 stw r0, 12(r11)
+li r11, 0
+lwz r0, 0(r28)
+lis r12, 0x1005
+ori r12, r12, 0x35f4
+cmpw r0, r12
+bne _uwHudScope
+lwz r12, 0xf8(r28)
+cmpwi r12, 0
+beq _uwHudScope
+lwz r11, 0xc(r12)
+_uwHudScope:
+lis r12, _uwScopeText@ha
+stw r11, _uwScopeText@l(r12)
 
 b 0x02a72210
 
@@ -596,6 +616,7 @@ lfs f8, 16(r11)
 .uint 0xfce541ee ; fsel f7, f5, f7, f8
 .uint 0xfce141ee ; fsel f7, f1, f7, f8
 .uint 0xfce441ee ; fsel f7, f4, f7, f8
+_uwMsgCopy:
 lis r12, _uwFullBuf@ha
 addi r12, r12, _uwFullBuf@l
 lfs f0, 0(r4)
@@ -638,6 +659,20 @@ addi r4, r30, 0x10
 b _uwMsg
 
 0x02b00c44 = bl _uwFullMsg
+
+; The cockpit's texts are cGUIInstMessage objects: they upload their matrix themselves (US 0x02ae8908 `addi r4, r28,
+; 0x10`, r28 = the text; the upload is called right after, so only r3 is live). Only the scope's rounds move.
+_uwInstMsg:
+addi r4, r28, 0x10
+lis r11, _uwScopeText@ha
+lwz r11, _uwScopeText@l(r11)
+cmpw r11, r28
+bnelr
+lis r11, _uwScopeAdd@ha
+lfs f7, _uwScopeAdd@l(r11)
+b _uwMsgCopy
+
+0x02ae8908 = bl _uwInstMsg
 
 [MH3U_Ultrawide_EU_v32]
 moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
@@ -699,6 +734,13 @@ _uwRgnWide:
 .float -100000.0
 .float 100000.0
 .float 2 * ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
+; The rounds left in the bowgun scope (heavy bowgun siege mode) are text slot 3 of uIDCockpitMess's layout (names on
+; the party plates: left edge), but belong in the scope's frame, which stays centred. While that layout is drawn the
+; HUD hook keeps the slot (a cGUIInstMessage, [[uGUI + 0xf8] + 0xc]; else 0) and that class's draw adds D to its x.
+_uwScopeText:
+.uint 0
+_uwScopeAdd:
+.float ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
 
 _uwHud:
 fmuls f29, f29, f12
@@ -786,6 +828,19 @@ lwz r0, 8(r12)
 stw r0, 8(r11)
 lwz r0, 12(r12)
 stw r0, 12(r11)
+li r11, 0
+lwz r0, 0(r28)
+lis r12, 0x1005
+ori r12, r12, 0x35f4
+cmpw r0, r12
+bne _uwHudScope
+lwz r12, 0xf8(r28)
+cmpwi r12, 0
+beq _uwHudScope
+lwz r11, 0xc(r12)
+_uwHudScope:
+lis r12, _uwScopeText@ha
+stw r11, _uwScopeText@l(r12)
 
 b 0x02a72188
 
@@ -1237,6 +1292,7 @@ lfs f8, 16(r11)
 .uint 0xfce541ee ; fsel f7, f5, f7, f8
 .uint 0xfce141ee ; fsel f7, f1, f7, f8
 .uint 0xfce441ee ; fsel f7, f4, f7, f8
+_uwMsgCopy:
 lis r12, _uwFullBuf@ha
 addi r12, r12, _uwFullBuf@l
 lfs f0, 0(r4)
@@ -1279,6 +1335,20 @@ addi r4, r30, 0x10
 b _uwMsg
 
 0x02b00bbc = bl _uwFullMsg
+
+; The cockpit's texts are cGUIInstMessage objects: they upload their matrix themselves (US 0x02ae8908 `addi r4, r28,
+; 0x10`, r28 = the text; the upload is called right after, so only r3 is live). Only the scope's rounds move.
+_uwInstMsg:
+addi r4, r28, 0x10
+lis r11, _uwScopeText@ha
+lwz r11, _uwScopeText@l(r11)
+cmpw r11, r28
+bnelr
+lis r11, _uwScopeAdd@ha
+lfs f7, _uwScopeAdd@l(r11)
+b _uwMsgCopy
+
+0x02ae8880 = bl _uwInstMsg
 
 [MH3U_Ultrawide_JP_v96]
 moduleMatches = 0x348600A0
@@ -1340,6 +1410,13 @@ _uwRgnWide:
 .float -100000.0
 .float 100000.0
 .float 2 * ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
+; The rounds left in the bowgun scope (heavy bowgun siege mode) are text slot 3 of uIDCockpitMess's layout (names on
+; the party plates: left edge), but belong in the scope's frame, which stays centred. While that layout is drawn the
+; HUD hook keeps the slot (a cGUIInstMessage, [[uGUI + 0xf8] + 0xc]; else 0) and that class's draw adds D to its x.
+_uwScopeText:
+.uint 0
+_uwScopeAdd:
+.float ($gameWidth / 2) * (1 - ($gameWidth * $height) / ($gameHeight * $width)) / (($gameWidth * $height) / ($gameHeight * $width)) * $hudEdges
 
 _uwHud:
 fmuls f29, f29, f12
@@ -1427,6 +1504,19 @@ lwz r0, 8(r12)
 stw r0, 8(r11)
 lwz r0, 12(r12)
 stw r0, 12(r11)
+li r11, 0
+lwz r0, 0(r28)
+lis r12, 0x1005
+ori r12, r12, 0x349c
+cmpw r0, r12
+bne _uwHudScope
+lwz r12, 0xf8(r28)
+cmpwi r12, 0
+beq _uwHudScope
+lwz r11, 0xc(r12)
+_uwHudScope:
+lis r12, _uwScopeText@ha
+stw r11, _uwScopeText@l(r12)
 
 b 0x02a71b48
 
@@ -1878,6 +1968,7 @@ lfs f8, 16(r11)
 .uint 0xfce541ee ; fsel f7, f5, f7, f8
 .uint 0xfce141ee ; fsel f7, f1, f7, f8
 .uint 0xfce441ee ; fsel f7, f4, f7, f8
+_uwMsgCopy:
 lis r12, _uwFullBuf@ha
 addi r12, r12, _uwFullBuf@l
 lfs f0, 0(r4)
@@ -1920,3 +2011,17 @@ addi r4, r30, 0x10
 b _uwMsg
 
 0x02b0057c = bl _uwFullMsg
+
+; The cockpit's texts are cGUIInstMessage objects: they upload their matrix themselves (US 0x02ae8908 `addi r4, r28,
+; 0x10`, r28 = the text; the upload is called right after, so only r3 is live). Only the scope's rounds move.
+_uwInstMsg:
+addi r4, r28, 0x10
+lis r11, _uwScopeText@ha
+lwz r11, _uwScopeText@l(r11)
+cmpw r11, r28
+bnelr
+lis r11, _uwScopeAdd@ha
+lfs f7, _uwScopeAdd@l(r11)
+b _uwMsgCopy
+
+0x02ae8240 = bl _uwInstMsg

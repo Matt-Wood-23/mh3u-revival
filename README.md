@@ -90,7 +90,7 @@ All optional. The Cemu graphic packs are all in the bundle; switch them under *O
   [Details](docs/PLAYING.md#ultrawide-optional)
 - **[MH3G Exclusive Gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear):** the crossover armor only the
   Japanese game had, for the US and European game, on Cemu and Cha-Cha. On in the bundle; the launcher also adds the
-  quests that give its tickets. Its seven weapons are a separate download. [Details](docs/PLAYING.md#mh3g-exclusive-gear)
+  quests that give its tickets. Its seven weapons, and the Japanese looks of 19 more, are a separate download. [Details](docs/PLAYING.md#mh3g-exclusive-gear)
 - **Cemu Enhanced:** the bundle's Cemu plus save states, pause, cheats and a controller-friendly game menu.
   [Details](docs/PLAYING.md#cemu-enhanced-optional-experimental)
 

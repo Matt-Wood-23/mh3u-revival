@@ -107,8 +107,8 @@ STEPS
    HOST (you're running the server for friends):
      - On the Host tab, pick which IP your friends will connect to (it auto-suggests
        your Radmin / Tailscale / LAN address) and click Start Server. Give that IP to
-       your friends. Use "Host + Play" to start the server AND join it yourself at
-       127.0.0.1.
+       your friends. To play too, pick Cemu or Cha-Cha under "Play with" and use
+       "Host + Play": it starts the server AND joins it with that game.
 
 5. Online is ALREADY enabled in this bundle - you do NOT need to touch Cemu's
    account settings. (It comes pre-set to Network Service = Nintendo with a valid
@@ -192,4 +192,4 @@ HOSTING, IN ONE LINE
 --------------------
 Open MH3U_Online.exe -> Host tab -> Start Server, and tell your friends the IP it
 shows. That's it - server.exe is already in this folder, so there is nothing extra
-to install. To host and play on the same PC, use "Host + Play" (joins at 127.0.0.1).
+to install. To host and play on the same PC, pick your game there and use "Host + Play".

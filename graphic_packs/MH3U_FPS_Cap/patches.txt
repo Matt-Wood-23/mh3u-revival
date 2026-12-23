@@ -124,6 +124,20 @@ moduleMatches = 0x9D2F15E5
 0x0249AFAC = .uint $alaTurn6
 0x0249AFC8 = .uint $alaTurn7
 
+; Turns made once per update, FPS / 30 times too far (2026-12-22; em_turns_emu.py). Duramboros + Rust (uEm046): leaving the
+; tail spin 7/9, knocked out of it 7/13 and 7/10 turn 16384 / (frames / 2) an update (90 degrees at 30, 180 at 60); the long
+; turn 7/32 ends with 5461 / (22 x step / 2) an update (divides by the step: 390 degrees in all at 30, 480 at 60). Both
+; numbers are read by these turns only: x 1/2 and x 1/4 at 60. Black Diablos (uEm006) 7/22-7/25: +-0xFF an update (22 / 43
+; degrees), +-0x1FE unused by the AI. Lagombi (uEm042) 2/39, 2/42: +-0x5F8 an update (118 / 227 degrees).
+0x100480A8 = .float $duraA
+0x1004818C = .float $duraB
+0x023D0B3C = .uint $diaA
+0x023D0B68 = .uint $diaB
+0x023D0B94 = .uint $diaC
+0x023D0BC0 = .uint $diaD
+0x02517D04 = .uint $lagA
+0x02517D14 = .uint $lagB
+
 ; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
 ; and the other Jhen quests). Its update (0x02359AA4) runs every frame; for each sailing boat it calls the step machine
 ; 0x02358624, which (with its movers) speeds up 0.5 a frame, cruises at 20..24 a frame, slows down and turns by
@@ -634,6 +648,20 @@ moduleMatches = 0xADA406E7, 0xA386FAF4, 0x9F1D81A4, 0x913F7DB7
 0x0249AF24 = .uint $alaTurn6
 0x0249AF40 = .uint $alaTurn7
 
+; Turns made once per update, FPS / 30 times too far (2026-12-22; em_turns_emu.py). Duramboros + Rust (uEm046): leaving the
+; tail spin 7/9, knocked out of it 7/13 and 7/10 turn 16384 / (frames / 2) an update (90 degrees at 30, 180 at 60); the long
+; turn 7/32 ends with 5461 / (22 x step / 2) an update (divides by the step: 390 degrees in all at 30, 480 at 60). Both
+; numbers are read by these turns only: x 1/2 and x 1/4 at 60. Black Diablos (uEm006) 7/22-7/25: +-0xFF an update (22 / 43
+; degrees), +-0x1FE unused by the AI. Lagombi (uEm042) 2/39, 2/42: +-0x5F8 an update (118 / 227 degrees).
+0x100480A8 = .float $duraA
+0x1004818C = .float $duraB
+0x023D0AB4 = .uint $diaA
+0x023D0AE0 = .uint $diaB
+0x023D0B0C = .uint $diaC
+0x023D0B38 = .uint $diaD
+0x02517C7C = .uint $lagA
+0x02517C8C = .uint $lagB
+
 ; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
 ; and the other Jhen quests). Its update (0x02359A1C) runs every frame; for each sailing boat it calls the step machine
 ; 0x0235859C, which (with its movers) speeds up 0.5 a frame, cruises at 20..24 a frame, slows down and turns by
@@ -1134,6 +1162,20 @@ moduleMatches = 0x348600A0
 0x0249B484 = .uint $alaTurn5
 0x0249B4A0 = .uint $alaTurn6
 0x0249B4BC = .uint $alaTurn7
+
+; Turns made once per update, FPS / 30 times too far (2026-12-22; em_turns_emu.py). Duramboros + Rust (uEm046): leaving the
+; tail spin 7/9, knocked out of it 7/13 and 7/10 turn 16384 / (frames / 2) an update (90 degrees at 30, 180 at 60); the long
+; turn 7/32 ends with 5461 / (22 x step / 2) an update (divides by the step: 390 degrees in all at 30, 480 at 60). Both
+; numbers are read by these turns only: x 1/2 and x 1/4 at 60. Black Diablos (uEm006) 7/22-7/25: +-0xFF an update (22 / 43
+; degrees), +-0x1FE unused by the AI. Lagombi (uEm042) 2/39, 2/42: +-0x5F8 an update (118 / 227 degrees).
+0x10047F58 = .float $duraA
+0x1004803C = .float $duraB
+0x023D1030 = .uint $diaA
+0x023D105C = .uint $diaB
+0x023D1088 = .uint $diaC
+0x023D10B4 = .uint $diaD
+0x025180E4 = .uint $lagA
+0x025180F4 = .uint $lagB
 
 ; Jhen Mohran arena boats (uEffect053, the sand ship's set: sailing boats, ballista boats, gong, dragonator; quest 11510
 ; and the other Jhen quests). Its update (0x02359F98) runs every frame; for each sailing boat it calls the step machine

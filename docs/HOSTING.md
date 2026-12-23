@@ -14,7 +14,8 @@ Hosting is built into the same bundle you play with (`server.exe` is in it).
 3. Tick **Relay hunt traffic through this PC** if friends connect over your public IP ([the relay](#the-relay)).
 4. Press **Start Server**. The launcher shows *Friends connect to: (your address)* and the server's log. Leave it
    running while you play.
-5. To play on the same PC, press **Host + Play** instead: it starts the server and joins it.
+5. To play on the same PC, pick Cemu or Cha-Cha under *Play with* and press **Host + Play** instead: it starts the
+   server and joins it with that game.
 
 Friends then open their launcher → **Join** → **A friend's server**, type your address, and press **Save + Play**.
 

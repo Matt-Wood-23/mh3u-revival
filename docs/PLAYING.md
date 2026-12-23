@@ -159,6 +159,9 @@ quests* ticked, the launcher puts those quests in your save. Which quest gives w
 
 - **Weapons:** the seven crossover weapons are a [separate download](https://github.com/Matt-Wood-23/mh3g-exclusive-gear#install-the-weapons).
   Without it, leave the pack on *Armor only*: the weapons would be invisible.
+- **Japanese weapon looks:** the West gave 19 weapons another look and name. The same download has the Japanese ones. In
+  Cemu, pick the preset *Armor, weapons and Japanese looks*; in Cha-Cha, switch on *MH3G Weapon Looks* under *DLC → Mods*.
+  They only change what you see yourself.
 - **Online:** players who have it on see the gear on each other. Everyone else sees Leather armor and iron weapons.
 - **To switch it off:** in Cemu, *Options → Graphic packs → Monster Hunter 3 Ultimate → Mods → MH3G Exclusive Gear*; in
   Cha-Cha, *DLC → Mods*. The launcher then takes its ticket quests out again. Gear you made stays in your box, but is

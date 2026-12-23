@@ -66,8 +66,9 @@ name and profile folder are hidden (`scrub`).
   `python server.py` for a source checkout), streaming stdout/stderr into a
   scrolling log and showing a copyable **"Friends connect to: `<ip>`"** banner;
 - `Stop Server` terminates the child cleanly (also on window close);
-- `Host + Play (127.0.0.1)` starts the server **and** runs the join flow against
-  loopback;
+- `Host + Play` starts the server **and** the game picked under *Play with* (Cemu, Cha-Cha
+  or Cha-Cha JP; the same setting as on the Join tab), joining at the IP picked for friends.
+  Both Play buttons run `play_flow()`;
 - `server.exe` now ships in every (all-in-one) bundle, so the Host tab is always live;
   the "no server found" branch is a fallback that only fires if `server.exe` was removed
   (e.g. AV quarantine) and tells the user to re-download the bundle.

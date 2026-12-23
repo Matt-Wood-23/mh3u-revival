@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "news": "MH3U Revival 1.0.2 is out! Press Update now. New: the Japanese version's crossover armor, plus various fixes.",
+  "news": "MH3U Revival 1.0.3 is out! Press Update now. Fixes for ultrawide, 60 FPS and Japanese event quests. New Quest Studio: now edits MH3G too, in six languages.",
   "servers": [
     {
       "id": "us",
